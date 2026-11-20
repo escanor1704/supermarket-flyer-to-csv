@@ -1,7 +1,7 @@
 # ingest.py (stage 1 of 8) - downloads this week's flyers, every store into its own folder
 #
 # How it works:
-#   Kaufland, Netto, Lidl and ALDI Nord -> data/flyers/<store>/<store>_2026-W47.pdf   (ALDI is only collected for now)
+#   Kaufland, Netto and Lidl -> data/flyers/<store>/<store>_2026-W47.pdf
 #   python pipeline/ingest.py       the week of tomorrow (on Sunday = next week); a flyer that is already there is skipped
 #   python pipeline/ingest.py 46    week 46, always downloaded again
 #   A store that fails shows up in the SUMMARY - the run goes on with the flyers you already have.
@@ -9,7 +9,6 @@
 # Tried and tuned:
 #   - Kaufland and Lidl use the same flyer system (leaflets.schwarz) -> its data address gives the PDF link for both
 #   - the Lidl flyer name ends with a random code, so it can't be guessed -> it is looked up in Lidl's flyer list first
-#   - ALDI's viewer has no PDF link -> the page pictures are put into one PDF (no text inside, it needs OCR later)
 #   - REWE is on hold
 
 import os
@@ -19,7 +18,6 @@ import datetime
 import urllib.request
 import urllib.error
 import urllib.parse
-import pymupdf
 import storage
 
 # the flyer addresses of every store; {week} is filled in (46). The addresses are tried one after another.
@@ -40,14 +38,6 @@ STORES = {
         "https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier={name}&region_id=0",
         # the flyer page itself
         "https://www.lidl.de/l/prospekte/{name}/ar/0",
-    ],
-    "aldi": [
-        # ALDI Nord's flyer viewer (iPaper). The address has the year, the week and the Monday: ...2026cw46...ab-montag-09-11/
-        # ALDI sometimes adds "-2" at the end, so both are tried. If no PDF link is found, the page pictures are used (see below).
-        "https://magazine.aldi-nord.de/aldi-nord/aldi-aktuell/{year}/{year}cw{week}mopromotionaldi-angebote-ab-montag-{monday}/",
-        "https://ipaper.ipapercms.dk/aldi-nord/aldi-aktuell/{year}/{year}cw{week}mopromotionaldi-angebote-ab-montag-{monday}/",
-        "https://magazine.aldi-nord.de/aldi-nord/aldi-aktuell/{year}/{year}cw{week}mopromotionaldi-angebote-ab-montag-{monday}-2/",
-        "https://ipaper.ipapercms.dk/aldi-nord/aldi-aktuell/{year}/{year}cw{week}mopromotionaldi-angebote-ab-montag-{monday}-2/",
     ],
 }
 # Lidl's flyer name ends with a random code ("...-de787e"), so it can not be guessed like Kaufland's week number.
@@ -149,33 +139,6 @@ def find_lidl_name(year, week_number):
     return None
 
 
-def pdf_from_pictures(flyer_address):
-    """ALDI's flyer viewer shows every page as a picture: <flyer address>Image.ashx?PageNumber=1, 2, 3, ...
-    -> all pictures put into ONE PDF (or None if there is no picture)
-    note: a PDF made of pictures has no text inside - reading it later needs OCR (Tesseract)"""
-    print("   trying the page pictures of", flyer_address)
-    flyer = pymupdf.open()                                 # a new, empty PDF
-    previous = None
-    for number in range(1, 201):                           # at most 200 pages
-        picture = download(flyer_address + "Image.ashx?PageNumber=" + str(number) + "&ImageType=Normal", show_errors=False)
-        if picture is None or picture == previous:         # no more pages (or the last page again)
-            break
-        if picture[:2] == b"\xff\xd8":                     # every JPG picture starts like this
-            kind = "jpg"
-        elif picture[:4] == b"\x89PNG":                    # every PNG picture starts like this
-            kind = "png"
-        else:                                              # not a picture (e.g. an error page)
-            break
-        one_page = pymupdf.open(stream=picture, filetype=kind)
-        flyer.insert_pdf(pymupdf.open("pdf", one_page.convert_to_pdf()))
-        previous = picture
-    if flyer.page_count == 0:
-        print("   -> no page pictures there")
-        return None
-    print("   -> made one PDF from", flyer.page_count, "page pictures")
-    return flyer.tobytes()
-
-
 # 1. which week? the week of TOMORROW (a run on Sunday gets Monday's new flyers), or the number you typed
 today = datetime.date.today()
 if len(sys.argv) > 1:
@@ -203,14 +166,8 @@ for store, addresses in STORES.items():
         if name is None:
             results[store] = "FAILED"
             continue
-    monday = datetime.date.fromisocalendar(year, week_number, 1).strftime("%d-%m")     # week 46 -> "09-11"
-    week_addresses = [address.format(week=str(week_number).zfill(2), name=name, year=year, monday=monday) for address in addresses]
+    week_addresses = [address.format(week=str(week_number).zfill(2), name=name) for address in addresses]
     pdf = get_pdf(week_addresses, "ingest_" + store)
-    if pdf is None and store == "aldi":                # ALDI: no PDF link found -> use the page pictures
-        for address in week_addresses:
-            pdf = pdf_from_pictures(address)
-            if pdf is not None:
-                break
     if pdf is None:
         results[store] = "FAILED"
         continue
