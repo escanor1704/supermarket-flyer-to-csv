@@ -7,6 +7,7 @@
 #   Test      the quick tests - one fails = stop, nothing is stored
 #   Deliver   run.py makes the week's file, the tests check it, then every weekly file it made goes to
 #             Backblaze B2 as weekly/offers_<week>.csv (an old file there is replaced, Backblaze keeps the old version)
+#             the weekly files and the logs are also kept on the run page for 14 days (even when the upload fails)
 #   A push of new code only runs Build + Test (Deliver shows as "skipped").
 #   The Backblaze keys come from GitHub Secrets (B2_KEY_ID, B2_APP_KEY) - never type them into this file.
 #
@@ -15,6 +16,8 @@
 #   - Backblaze said "Seed signature is invalid" -> fixed with the two checksum lines below and a new key without spaces
 #   - first it downloaded offers.csv from Backblaze to add to it (403 error) -> now it only stores, one file per week
 #   - Lidl came later, but GitHub only makes next week -> the week field in "Run workflow" makes an older week again
+#   - the two lines that remove spaces from the keys were taken out -> W48 and W49 failed with "SignatureDoesNotMatch"
+#     and their files were lost -> the lines are back, and the weekly files are now kept on the run page too
 
 name: Weekly flyer pipeline
 
@@ -129,6 +132,9 @@ jobs:
 
       - name: Store the weekly files in Backblaze B2
         run: |
+          # remove copied spaces / line breaks from the keys (real keys never contain spaces)
+          export AWS_ACCESS_KEY_ID="$(echo "$AWS_ACCESS_KEY_ID" | tr -d '[:space:]')"
+          export AWS_SECRET_ACCESS_KEY="$(echo "$AWS_SECRET_ACCESS_KEY" | tr -d '[:space:]')"
           for file in data/output/offers_*-W*.csv; do      # every weekly file this run made
             aws s3 cp "$file" "s3://$B2_BUCKET/weekly/$(basename "$file")" --endpoint-url "$B2_ENDPOINT"
           done
@@ -142,11 +148,13 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Keep the log files for 14 days (download them on the run page)
+      - name: Keep the log files and the weekly files for 14 days (download them on the run page)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: logs
-          path: logs/
+          name: logs-and-offers
+          path: |
+            logs/
+            data/output/offers_*-W*.csv
           retention-days: 14
           if-no-files-found: ignore

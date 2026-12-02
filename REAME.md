@@ -36,4 +36,4 @@ Backblaze B2.
 
 ## Next
 
-Adding Lidl and ALDI Nord.
+Adding more stores.
