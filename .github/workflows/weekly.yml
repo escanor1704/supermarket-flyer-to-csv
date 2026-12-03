@@ -138,6 +138,10 @@ jobs:
           for file in data/output/offers_*-W*.csv; do      # every weekly file this run made
             aws s3 cp "$file" "s3://$B2_BUCKET/weekly/$(basename "$file")" --endpoint-url "$B2_ENDPOINT"
           done
+          for file in data/review/needs_review_*-W*.csv; do   # the offers to check of every week this run made
+            [ -f "$file" ] || continue                        # none this time -> nothing to store
+            aws s3 cp "$file" "s3://$B2_BUCKET/review/$(basename "$file")" --endpoint-url "$B2_ENDPOINT"
+          done
 
       - name: Show the quality report on the run page
         if: always()
@@ -156,5 +160,6 @@ jobs:
           path: |
             logs/
             data/output/offers_*-W*.csv
+            data/review/needs_review_*-W*.csv
           retention-days: 14
           if-no-files-found: ignore

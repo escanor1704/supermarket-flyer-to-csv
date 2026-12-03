@@ -13,6 +13,8 @@
 #   - only the newest flyer was read, a missed week stayed missing -> now every week that is not done yet is made
 #   - the work files are only needed during the run -> the clean-up keeps just the weekly files and needs_review.csv
 #     (KEEP_WORK_FILES = True keeps everything, for checking)
+#   - needs_review.csv was in every store's folder and only kept the last week -> evaluate.py now makes
+#     data/review/needs_review_<week>.csv (all stores), and the clean-up removes the store folders in data/review
 
 import os
 import re
@@ -37,7 +39,6 @@ STAGES = [
 # clean-up at the end of a run: only these files are kept
 KEEP_WORK_FILES = False                       # True = keep ALL work files (e.g. when Claude asks for page_N.csv)
 KEEP_IN_OUTPUT = r"offers_\d{4}-W\d\d\.csv"   # data/output: the final file of every week (offers_2026-W46.csv)
-KEEP_IN_REVIEW = ["needs_review.csv"]         # data/review/<store>: the offers you should look at
 WORK_FOLDERS = ["data/pages", "data/text", "data/offers"]     # made again by every run
 WEEKS_FILE = "data/weeks_to_do.txt"           # preprocess.py plan writes the new weeks here
 REPORT_FILE = "logs/quality_report.txt"       # evaluate.py adds the report of every week of this run
@@ -122,11 +123,13 @@ else:
                     os.remove("data/output/" + file_name)
         for review_folder in glob.glob("data/review/*"):          # data/review/kaufland, data/review/netto, ...
             if not os.path.isdir(review_folder):
-                continue
+                continue                                          # data/review/needs_review_<week>.csv files stay
             for file_name in os.listdir(review_folder):
-                if file_name not in KEEP_IN_REVIEW and os.path.isfile(review_folder + "/" + file_name):
+                if os.path.isfile(review_folder + "/" + file_name):
                     os.remove(review_folder + "/" + file_name)
-        print("\nClean-up: done. Kept the weekly files data/output/offers_<week>.csv and the needs_review.csv of every store")
+            if len(os.listdir(review_folder)) == 0:
+                os.rmdir(review_folder)                           # the store's work folder is empty -> removed
+        print("\nClean-up: done. Kept the weekly files data/output/offers_<week>.csv and data/review/needs_review_<week>.csv")
     except PermissionError as error:
         print("\nClean-up: could not delete", error.filename, "- is it open (e.g. in Excel)? Close it, the next run cleans up.")
 

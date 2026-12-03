@@ -14,6 +14,10 @@
 #   - Netto: the unit price decides first which price box belongs to a product, the position only second
 #   - Lidl: online pages print the price far from the text -> a 2nd round looks further away;
 #     dark blue Lidl Plus prices are kept as spare prices
+#   - Lidl wrote some prices with a space inside ("19. 99*") -> they were not seen as prices -> the space is removed
+#   - Kaufland's Thursday pages ("AB DO. 03.12.") got Monday as start day -> every page gets its own start day
+#     (the BIGGEST date at the top: a grey "AB MO. 30.11." can hide under it)
+#   - Lidl: the footer "Mehr auf lidl.de" became a product -> names with "lidl.de" are skipped
 
 import os
 import csv
@@ -107,6 +111,7 @@ def kaufland():
     page_summary = []      # one row per page: what was found and what was left over
     dates = []             # every full date on the flyer: "09.11.2026"
     weekday_dates = []     # dates written after a weekday: "MONTAG, 09.11." = the flyer's own dates -> (9, 11, "")
+    page_starts = {}       # the start day printed at the top of a page: "AB DO. 03.12." -> {52: (3, 12)}
 
     # go through the pages in order: page_1.csv, page_2.csv, ... (also works for page_10 and more)
     page = 1
@@ -143,6 +148,10 @@ def kaufland():
                 weekday = r"(?:MONTAG|DIENSTAG|MITTWOCH|DONNERSTAG|FREITAG|SAMSTAG), (\d\d)\.(\d\d)\.(\d{4})?"
                 for day, month, year in re.findall(weekday, p["text"].upper()):
                     weekday_dates.append((int(day), int(month), year))      # "MONTAG, 09.11." -> (9, 11, "")
+                # the page's own start day = the BIGGEST "AB DO. 03.12." at the top (a grey "AB MO. 30.11." can hide under it)
+                start_match = re.search(r"AB (?:MO|DI|MI|DO|FR|SA)[A-Z]*\.?,? (\d\d)\.(\d\d)\.", p["text"].upper())
+                if start_match and p["top"] < 60 and (page not in page_starts or p["size"] > page_starts[page][2]):
+                    page_starts[page] = (int(start_match.group(1)), int(start_match.group(2)), p["size"])
                 if "_NF" in p["text"]:               # Kaufland prints a code like 6_D46-H_6130_NFgr1 on non-food pages
                     page_type = "non_food"
 
@@ -442,6 +451,17 @@ def kaufland():
     for offer in all_offers:
         offer["valid_from"] = valid_from
         offer["valid_to"] = valid_to
+        # a page that starts later ("AB DO. 03.12.") -> its own start day, if that day is inside the flyer's days
+        if valid_from and offer["page"] in page_starts:
+            day, month, size = page_starts[offer["page"]]
+            for year in [valid_from[:4], valid_to[:4]]:
+                try:
+                    page_start = datetime.date(int(year), month, day).isoformat()
+                except ValueError:
+                    continue
+                if valid_from <= page_start <= valid_to:
+                    offer["valid_from"] = page_start
+                    break
 
     # 11. save all offers in one file
     if len(all_offers) == 0:
@@ -1262,6 +1282,8 @@ def lidl():
                 row["horizontal"] = row["horizontal"] == "yes"            # "no" = turned text like "kg-Preis"
                 row["colour"] = lidl_colour_name(row["color"])
                 row["word"] = lidl_clean(row["text"]).replace("\xad", "").strip()
+                if "Price" in row["font"]:            # the price font sometimes has a space inside: "19. 99*" -> "19.99*"
+                    row["word"] = re.sub(r"^(\d{1,4}\.) (\d\d)", r"\1\2", row["word"])
                 row["used"] = False
                 pieces.append(row)
         bands = []
@@ -1512,6 +1534,8 @@ def lidl():
                 descriptions = [line["text"] for line in group if line["kind"] == "description"]
                 if not descriptions:
                     continue                                       # a name without description = a headline, not a product
+                if any("lidl.de" in name.lower() for name in names):
+                    continue                                       # "Mehr auf lidl.de" = a link to the website, not a product
                 name = lidl_join_lines(names)
                 if name.endswith(("!", "?")):
                     continue                                       # "Entdecke weitere ... auf lidl-fotos.de!" = a headline
