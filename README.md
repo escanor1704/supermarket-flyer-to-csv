@@ -5,7 +5,7 @@ A simple data pipeline that turns weekly supermarket flyers into CSV files.
 Every week supermarkets publish their offers as a PDF flyer. My pipeline downloads these flyers, reads the
 products and prices, and saves them as one CSV file per week, so I can analyse them later.
 
-Right now it works for **Kaufland** and **Netto**.
+Right now it works for **Kaufland**, **Netto**, **Lidl** and **Penny**.
 
 ## How it works
 

@@ -5,7 +5,7 @@
 #   python run.py structure   start again at one stage (for the week of the last run), e.g. after fixing an error
 #   The result is one CSV file per week in data/output (offers_2026-W47.csv) with all stores together.
 #   A week that is already there is skipped. To make a week again, delete its file and run again.
-#   If Kaufland fails the run stops; if Netto or Lidl fails, they are skipped and the rest goes on.
+#   If Kaufland fails the run stops; if Netto, Lidl or Penny fails, they are skipped and the rest goes on.
 #
 # Tried and tuned:
 #   - the weekly run was a Windows Task Scheduler job on my PC -> now GitHub Actions runs it every Sunday

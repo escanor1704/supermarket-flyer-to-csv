@@ -10,7 +10,7 @@
 # Tried and tuned:
 #   - the flyers were in data/inbox and data/raw/<week> -> now one folder per store with the week in the file name
 #   - the paths were written inside every stage -> now every stage asks this file
-#   - nothing here knows how a flyer looks: that stays in the kaufland(), netto() and lidl() functions of each stage
+#   - nothing here knows how a flyer looks: that stays in the kaufland(), netto(), lidl() and penny() functions of each stage
 
 import os
 import re

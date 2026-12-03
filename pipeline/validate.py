@@ -11,6 +11,7 @@
 #   - Kaufland "15 x 9-St.-Packg." = 135 pieces -> pack sizes are multiplied out
 #   - Netto prints ranges "(0.69 – 1.38 / l)" and "2 für" offers -> both can fit
 #   - Lidl "Normalpreis: 2.49" next to a big Lidl Plus price -> the offer price is the Normalpreis
+#   - Penny writes 1000 g as "1.000 g" (and "1.200-g-Packung") -> the dot in such a number is a thousands dot
 
 import os
 import csv
@@ -86,6 +87,18 @@ def kaufland():
                 if row["valid_from"]:
                     year, week_number, weekday = datetime.date.fromisoformat(row["valid_from"]).isocalendar()
                     week = str(year) + "-W" + str(week_number).zfill(2)
+
+                # 2b. an info page or a text without a price (structure.py): not checked, only set aside -> needs_review
+                reason = re.search(r"not read as an offer: ([^;]+)", row.get("structure_notes", ""))
+                if reason:
+                    clean_rows.append({
+                        "week": week, "store": STORE, "page": row["page"], "origin": row["origin"], "brand": row["brand"],
+                        "product_name": row["product_name"], "weight": row["weight"], "label": row["label"],
+                        "valid_from": row["valid_from"], "valid_to": row["valid_to"], "description": description,
+                        "check": "please check", "problems": "not read as an offer: " + reason.group(1),
+                    })
+                    print(row["brand"], row["product_name"], "| not read as an offer:", reason.group(1))
+                    continue
 
                 # 3. pack size (only for food; non-food has no weight)
                 pack_size, unit = None, ""
@@ -318,6 +331,9 @@ def netto_to_number(text):
 def netto_check(row):
     """the checks of one Netto offer -> (offer price, problems, notes)
     price / size = printed unit price, the old price is higher than the offer, the -XX% fits"""
+    reason = re.search(r"not read as an offer: ([^;]+)", row.get("structure_notes", ""))
+    if reason:                                         # an info page or a text without a price: only set aside
+        return None, ["not read as an offer: " + reason.group(1)], []
     normal = netto_to_number(row["normal_price_eur"])
     app = netto_to_number(row["app_price_eur"])
     multi = max(int(row["multi_buy"] or 1), int(row["app_multi_buy"] or 1))
@@ -353,7 +369,7 @@ NETTO_COLUMNS = ["week", "store", "page", "product_name", "weight", "unit_price"
                  "offer_price_eur", "normal_price_eur", "app_price_eur", "price_without_app_eur",
                  "regular_price_eur", "discount_pct", "multi_buy", "labels",
                  "app_discount_pct", "app_multi_buy", "app_labels",
-                 "valid_from", "valid_to", "description", "check", "problems", "notes"]
+                 "valid_from", "valid_to", "description", "structure_notes", "check", "problems", "notes"]
 
 
 def netto():
@@ -386,6 +402,7 @@ def netto():
                     "app_discount_pct": row["app_discount_pct"], "app_multi_buy": row["app_multi_buy"],
                     "app_labels": row["app_labels"],
                     "valid_from": row["valid_from"], "valid_to": row["valid_to"], "description": row["description"],
+                    "structure_notes": row.get("structure_notes", ""),
                 }
 
                 # 2. the checks: price / size = unit price, old price higher, the -XX% fits
@@ -513,6 +530,9 @@ def lidl_check(row):
     (the price everybody pays) and the big price is the Lidl Plus price.
     When the unit price CONFIRMS the offer price, an old price / discount that does not fit came from a neighbour:
     it is removed (written in the notes) instead of sending the offer to review."""
+    reason = re.search(r"not read as an offer: ([^;]+)", row["structure_notes"])
+    if reason:                                             # an info page or a text without a price: only set aside
+        return None, None, None, ["not read as an offer: " + reason.group(1)], []
     normal = lidl_to_number(row["normal_price_eur"])
     app = lidl_to_number(row["lidl_plus_price_eur"])
     if normal is not None:                                 # the old price and -XX% of the price box (normal box first)
@@ -623,11 +643,193 @@ def lidl():
 
 
 # =====================================================================================================
+# PENNY - Penny's own checks (nothing from the other parts):
+#   price / size = the printed unit price "(1 kg = 3.96)"   (the app price may fit instead: "mit PENNY App 1.49 (1 kg = 16.56)")
+#   the old price ("1.15" under the price, "UVP 3.29") must be higher than the offer price, and the -XX% must fit
+#   a price only with Treuepunkte (loyalty points) or a name from a big title (fireworks page) -> you check it
+# =====================================================================================================
+PENNY_NUMBER = r"\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:,\d+)?"          # "1.000" (= 1000, German thousands), "500", "0,75"
+PENNY_UNIT = r"(kg|g|ml|cl|l|Liter|Stück|St\.|m|Meter|WL|Blatt|Rollen)(?![A-Za-zäöüß])"
+PENNY_UNIT_PRICE = r"\((\d+(?:,\d+)?)\s?(kg|g|l|ml|m|Stück|St\.|WL|Blatt)\s?=\s?(\d+\.\d\d)\)"   # "(1 kg = 3.96)"
+
+
+def penny_to_number(text):
+    """'1.49' -> 1.49 ,  '' -> None"""
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def penny_amount(text):
+    """'1.000' -> 1000 (German thousands) ,  '0,75' -> 0.75 ,  '500' -> 500"""
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        return float(text.replace(".", ""))
+    return float(text.replace(",", "."))
+
+
+def penny_sizes(text):
+    """every size in a description -> [(0.25, 'kg'), (1.5, 'l'), ...]   (the unit prices themselves are left out)"""
+    text = re.sub(PENNY_UNIT_PRICE, " ", text)
+    result = []
+    for count, amount, unit in re.findall(r"(?:(\d+)\s?x\s?)?(" + PENNY_NUMBER + r")\s?-?\s?" + PENNY_UNIT, text):
+        total = penny_amount(amount) * (int(count) if count else 1)
+        if unit == "g":
+            result.append((total / 1000, "kg"))
+        elif unit == "ml":
+            result.append((total / 1000, "l"))
+        elif unit == "cl":
+            result.append((total / 100, "l"))
+        elif unit in ["l", "Liter"]:
+            result.append((total, "l"))
+        elif unit in ["Stück", "St."]:
+            result.append((total, "Stück"))
+        else:
+            result.append((total, unit))
+    return result
+
+
+def penny_unit_prices(text):
+    """'(1 kg = 3.96)' -> [(1.0, 'kg', 3.96)] ,  '(100 g = 0.89)' -> [(0.1, 'kg', 0.89)]"""
+    result = []
+    for amount, unit, value in re.findall(PENNY_UNIT_PRICE, text):
+        base = float(amount.replace(",", "."))
+        if unit == "g":
+            base, unit = base / 1000, "kg"
+        elif unit == "ml":
+            base, unit = base / 1000, "l"
+        elif unit == "St.":
+            unit = "Stück"
+        result.append((base, unit, float(value)))
+    return result
+
+
+def penny_fits(price, sizes, unit_prices):
+    """True if price / size = a printed unit price, for ANY size and ANY unit price (1% or 1 cent for rounding)"""
+    if price is None:
+        return False
+    for base, base_unit, unit_price in unit_prices:
+        for size, size_unit in sizes:
+            if size_unit == base_unit and size > 0:
+                if abs(price / size * base - unit_price) <= max(unit_price * 0.01, 0.01):
+                    return True
+    return False
+
+
+def penny_check(row):
+    """the checks of one Penny offer -> (offer price, old price, discount, problems, notes)
+    The offer price is the price everybody pays; the PENNY App price is extra (app_price_eur).
+    When the unit price CONFIRMS the offer price, an old price / discount that does not fit came from a neighbour:
+    it is removed (written in the notes) instead of sending the offer to review."""
+    reason = re.search(r"not read as an offer: ([^;]+)", row["structure_notes"])
+    if reason:                                         # an info page or a text without a price: only set aside
+        return None, None, None, ["not read as an offer: " + reason.group(1)], []
+    offer = penny_to_number(row["price_eur"])
+    app = penny_to_number(row["app_price_eur"])
+    old = penny_to_number(row["old_price_eur"])
+    if old is None:
+        old = penny_to_number(row["uvp_eur"])
+    discount = penny_to_number(row["discount_pct"])
+    if offer is None and app is not None:              # only an app price: that one is checked
+        offer, old, discount = app, penny_to_number(row["app_old_price_eur"]), penny_to_number(row["app_discount_pct"])
+    sizes = penny_sizes(row["description"])
+    unit_prices = penny_unit_prices(row["description"])
+    problems = []
+    notes = [note for note in row["structure_notes"].split("; ") if note]
+    confirmed = False
+    if offer is None:
+        problems.append("no price")
+    if unit_prices and offer is not None:
+        if penny_fits(offer, sizes, unit_prices):
+            notes.append("unit price fits")
+            confirmed = True
+        elif app is not None and penny_fits(app, sizes, unit_prices):
+            notes.append("unit price fits the app price")
+            confirmed = True
+        else:
+            problems.append("price and unit price do not match")
+    elif offer is not None:
+        notes.append("not checked: no unit price printed")
+    if old is not None and offer is not None:
+        wrong = ""
+        if old <= offer:
+            wrong = "old price is not higher than offer price"
+        elif discount is not None:
+            percent = (1 - offer / old) * 100
+            if min(abs(int(percent) - discount), abs(round(percent) - discount)) > 1:
+                wrong = "discount does not match prices"
+        if wrong and confirmed:
+            removed = "old price " + f"{old:.2f}"
+            if discount is not None:
+                removed = removed + " and -" + str(int(discount)) + "%"
+            notes.append(removed + " removed: " + wrong + " (the offer price fits the unit price)")
+            old, discount = None, None
+        elif wrong:
+            problems.append(wrong)
+    if "Treuepunkte" in row["labels"].split(", "):
+        problems.append("price only with Treuepunkte (loyalty points)")
+    if "name from a big title" in row["structure_notes"]:
+        problems.append("name from a big title: the price could not be checked")
+    return offer, old, discount, problems, notes
+
+PENNY_COLUMNS = ["week", "store", "page", "brand", "product_name", "weight",
+                 "offer_price_eur", "old_price_eur", "discount_pct",
+                 "price_eur", "uvp_eur", "app_price_eur", "app_old_price_eur", "app_discount_pct", "labels",
+                 "valid_from", "valid_to", "description", "structure_notes", "check", "problems", "notes"]
+
+
+def penny():
+    """Penny: data/offers/penny/offers.csv -> data/review/penny/offers_checked.csv"""
+    STORE = "penny"
+    input_file = "data/offers/penny/offers.csv"
+    output_folder = "data/review/penny"
+    os.makedirs(output_folder, exist_ok=True)
+    pipeline_week = storage.current_week()
+
+    clean_rows = []
+    with open(input_file, encoding="utf-8-sig") as file:
+        for row in csv.DictReader(file):
+            try:                      # if one offer causes an error, mark it and go on with the next one
+                r = {}
+                for column in PENNY_COLUMNS:
+                    r[column] = row.get(column, "")
+                r["store"] = STORE
+                r["week"] = pipeline_week
+
+                # the checks: price / size = unit price, old price higher, the -XX% fits
+                offer, old, discount, problems, notes = penny_check(r)
+                if r["product_name"] == "":
+                    problems.append("no product name (a price that no product took)")
+                r["offer_price_eur"] = f"{offer:.2f}" if offer is not None else ""
+                r["old_price_eur"] = f"{old:.2f}" if old is not None else ""
+                r["discount_pct"] = str(int(discount)) if discount is not None else ""
+                r["check"] = "please check" if problems else "ok"
+                r["problems"] = "; ".join(problems)
+                r["notes"] = "; ".join(notes)
+                clean_rows.append(r)
+                print((r["brand"] + " " + r["product_name"]).strip() or "(price without a product)", "|", r["weight"],
+                      "|", r["offer_price_eur"], "|", r["check"])
+            except Exception as error:
+                clean_rows.append({"store": STORE, "page": row.get("page", ""), "product_name": row.get("product_name", ""),
+                                   "check": "please check", "problems": "could not process this offer: " + str(error)})
+                print("ERROR on page", row.get("page", ""), "-", row.get("product_name", ""), "->", error)
+
+    # save the clean table
+    with open(output_folder + "/offers_checked.csv", "w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.DictWriter(file, fieldnames=PENNY_COLUMNS, restval="")     # restval: empty cell if a value is missing
+        writer.writeheader()
+        writer.writerows(clean_rows)
+
+    ok_count = sum(1 for r in clean_rows if r["check"] == "ok")
+    print("Done!", len(clean_rows), "Penny rows:", ok_count, "ok,", len(clean_rows) - ok_count, "please check")
+
+
+# =====================================================================================================
 # RUN every store of config/settings.yaml with its own function (kaufland() and netto() above)
 # (only when started as a program - python pipeline/validate.py - not when the tests read this file)
 # =====================================================================================================
 if __name__ == "__main__":
-    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
     for store in storage.stores():
         if store not in STORE_PARTS:
             print("\n" + store + ": validate.py has no function for this store yet - skipped")

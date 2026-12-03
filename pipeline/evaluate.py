@@ -5,10 +5,15 @@
 #   CHECK lines when something looks wrong: less than 70% made it, a page could not be read, a flyer was not downloaded.
 #   -> logs/quality_report.txt (one part per week made in this run; GitHub shows it on the run page)
 #   + data/review/needs_review_<week>.csv: the offers to check of ALL stores, the same 10 columns as the weekly file + page + problems
+#     + details (the text read for it; for an info page all its text)
 #
 # Tried and tuned:
 #   - it listed every empty page and every leftover price -> too confusing (coupon pages), now only the numbers that matter
 #   - needs_review.csv was one file per store and only the last week -> now one file per week for all stores, like the weekly file
+#   - info and coupon pages were lost -> they are in the needs review file too, their text in the new details column
+#     (first Penny, then the same for Kaufland, Netto and Lidl)
+#   - adding a store to a week that was already done (Penny in week 49) wiped the other stores' rows to check
+#     -> rows of stores not made in this run are kept, like load.py does for the weekly file
 
 import os
 import csv
@@ -42,7 +47,9 @@ def kaufland(week):
     found = read_rows(review_folder + "/offers_checked.csv")          # every product found on the flyer
     final = read_rows(review_folder + "/offers_verified.csv")          # -> went into data/output/offers_<week>.csv
     review = read_rows(review_folder + "/needs_review.csv")            # -> set aside, you look at these
-    removed = read_rows(review_folder + "/not_offers.csv")             # -> banners, letters, ads (not products)
+    removed = read_rows(review_folder + "/not_offers.csv")             # -> letters (not products)
+    info = [r for r in review if "not read as an offer" in r.get("problems", "")]   # info pages, texts without a price
+    review = [r for r in review if r not in info]
     pages = read_rows("data/offers/kaufland/page_summary.csv")         # what was found on each page
     newest_week = storage.week_of(os.path.basename(storage.newest_flyer("kaufland") or ""))
 
@@ -60,7 +67,7 @@ def kaufland(week):
                 warnings + ["Kaufland has no offers in " + week])
 
     # the numbers
-    products = len(found) - len(removed)                               # real products (without banners/ads)
+    products = len(found) - len(removed) - len(info)                   # real products (without letters/info)
     share = round(100 * len(final) / products) if products > 0 else 0
     page_errors = [p["page"] + ": " + p["error"] for p in pages if p.get("error")]
 
@@ -78,6 +85,7 @@ def kaufland(week):
     lines.append("Products found on the flyer:   " + str(products))
     lines.append("In the final file:             " + str(len(final)) + "  (" + str(share) + "%)  -> " + storage.weekly_file(week))
     lines.append("Set aside, please check:       " + str(len(review)) + "  -> " + "data/review/needs_review_" + week + ".csv")
+    lines.append("Info pages / texts, no price:  " + str(len(info)) + "  -> the same file, text in the details column")
     for error in page_errors:
         lines.append("Page error:                    page " + error)
     lines.append("")
@@ -93,7 +101,9 @@ def netto(week):
     found = read_rows(review_folder + "/offers_checked.csv")          # every product (+ every price without a product)
     final = read_rows(review_folder + "/offers_verified.csv")          # -> went into data/output/offers_<week>.csv
     review = read_rows(review_folder + "/needs_review.csv")            # -> set aside, you look at these
-    removed = read_rows(review_folder + "/not_offers.csv")             # -> banners, prices without a product, repeats
+    removed = read_rows(review_folder + "/not_offers.csv")             # -> prices without a product, repeats
+    info = [r for r in review if "not read as an offer" in r.get("problems", "")]   # info pages, texts without a price
+    review = [r for r in review if r not in info]
     pages = read_rows("data/offers/netto/page_summary.csv")            # what was found on each page
     newest_week = storage.week_of(os.path.basename(storage.newest_flyer("netto") or ""))
 
@@ -113,7 +123,7 @@ def netto(week):
                 warnings + ["Netto failed in " + week + " - its offers are NOT in the final file"])
 
     # the numbers
-    products = len(found) - len(removed)                               # real products (without banners/repeats)
+    products = len(found) - len(removed) - len(info)                   # real products (without prices alone/repeats/info)
     share = round(100 * len(final) / products) if products > 0 else 0
     page_errors = [p["page"] + ": " + p["error"] for p in pages if p.get("error")]
 
@@ -131,6 +141,7 @@ def netto(week):
     lines.append("Products found on the flyer:   " + str(products))
     lines.append("In the final file:             " + str(len(final)) + "  (" + str(share) + "%)  -> " + storage.weekly_file(week))
     lines.append("Set aside, please check:       " + str(len(review)) + "  -> " + "data/review/needs_review_" + week + ".csv")
+    lines.append("Info pages / texts, no price:  " + str(len(info)) + "  -> the same file, text in the details column")
     for error in page_errors:
         lines.append("Page error:                    page " + error)
     lines.append("")
@@ -146,7 +157,9 @@ def lidl(week):
     found = read_rows(review_folder + "/offers_checked.csv")          # every product (+ every price without a product)
     final = read_rows(review_folder + "/offers_verified.csv")          # -> went into data/output/offers_<week>.csv
     review = read_rows(review_folder + "/needs_review.csv")            # -> set aside, you look at these
-    removed = read_rows(review_folder + "/not_offers.csv")             # -> headlines, prices without a product, repeats
+    removed = read_rows(review_folder + "/not_offers.csv")             # -> prices without a product, repeats
+    info = [r for r in review if "not read as an offer" in r.get("problems", "")]   # info pages, texts without a price
+    review = [r for r in review if r not in info]
     pages = read_rows("data/offers/lidl/page_summary.csv")             # what was found on each page
     newest_week = storage.week_of(os.path.basename(storage.newest_flyer("lidl") or ""))
 
@@ -166,7 +179,7 @@ def lidl(week):
                 warnings + ["Lidl failed in " + week + " - its offers are NOT in the final file"])
 
     # the numbers
-    products = len(found) - len(removed)                               # real products (without headlines/repeats)
+    products = len(found) - len(removed) - len(info)                   # real products (without prices alone/repeats/info)
     share = round(100 * len(final) / products) if products > 0 else 0
     page_errors = [p["page"] + ": " + p["error"] for p in pages if p.get("error")]
     no_price_pages = [p["page"] for p in pages if p.get("prices") == "0" and p.get("products") not in ("0", "", None)]
@@ -185,8 +198,65 @@ def lidl(week):
     lines.append("Products found on the flyer:   " + str(products))
     lines.append("In the final file:             " + str(len(final)) + "  (" + str(share) + "%)  -> " + storage.weekly_file(week))
     lines.append("Set aside, please check:       " + str(len(review)) + "  -> " + "data/review/needs_review_" + week + ".csv")
+    lines.append("Info pages / texts, no price:  " + str(len(info)) + "  -> the same file, text in the details column")
     if no_price_pages:
         lines.append("Pages with no price as text:   " + ", ".join(no_price_pages) + "  (the prices there are pictures)")
+    for error in page_errors:
+        lines.append("Page error:                    page " + error)
+    lines.append("")
+    return lines, warnings
+
+
+# =====================================================================================================
+# PENNY
+# =====================================================================================================
+def penny(week):
+    """Penny's part of the report of one week -> (lines, warnings)"""
+    review_folder = "data/review/penny"
+    found = read_rows(review_folder + "/offers_checked.csv")          # every product (+ every price without a product)
+    final = read_rows(review_folder + "/offers_verified.csv")          # -> went into data/output/offers_<week>.csv
+    review = read_rows(review_folder + "/needs_review.csv")            # -> set aside, you look at these
+    removed = read_rows(review_folder + "/not_offers.csv")             # -> prices without a product, repeats
+    info = [r for r in review if "not read as an offer" in r.get("problems", "")]   # info pages, texts without a price
+    review = [r for r in review if r not in info]
+    pages = read_rows("data/offers/penny/page_summary.csv")            # what was found on each page
+    newest_week = storage.week_of(os.path.basename(storage.newest_flyer("penny") or ""))
+
+    # the newest Penny flyer is older than this week's? -> the download did not work
+    warnings = []
+    if newest_week is None:
+        warnings.append("no Penny flyer at all - was it downloaded? (see the ingest SUMMARY)")
+    elif week == newest_week and week < expected_week():
+        warnings.append("the Penny flyer of " + expected_week() + " was not downloaded - the newest one is " + week)
+
+    if not os.path.exists(storage.flyer_path("penny", week)):
+        return ["PENNY " + week + ": no flyer of this week", ""], warnings
+    if len(found) == 0 and storage.already_done("penny", week):
+        return ["PENNY " + week + ": already done in an earlier run -> " + storage.weekly_file(week), ""], warnings
+    if len(found) == 0:
+        return (["PENNY " + week + ": FAILED - look for its WARNING in the log above", ""],
+                warnings + ["Penny failed in " + week + " - its offers are NOT in the final file"])
+
+    # the numbers
+    products = len(found) - len(removed) - len(info)                   # real products (without prices alone/repeats/info)
+    share = round(100 * len(final) / products) if products > 0 else 0
+    page_errors = [p["page"] + ": " + p["error"] for p in pages if p.get("error")]
+
+    # what to check
+    if len(final) == 0:
+        warnings.append("NO Penny offers reached the final file - did Penny change the flyer design (fonts)?")
+    elif share < 70:
+        warnings.append("only " + str(share) + "% of the Penny products reached the final file - look at "
+                        + "data/review/needs_review_" + week + ".csv")
+    if page_errors:
+        warnings.append("Penny: " + str(len(page_errors)) + " page(s) could not be read")
+
+    lines = []
+    lines.append("PENNY " + week + " - " + str(len(pages)) + " pages")
+    lines.append("Products found on the flyer:   " + str(products))
+    lines.append("In the final file:             " + str(len(final)) + "  (" + str(share) + "%)  -> " + storage.weekly_file(week))
+    lines.append("Set aside, please check:       " + str(len(review)) + "  -> " + "data/review/needs_review_" + week + ".csv")
+    lines.append("Info pages / texts, no price:  " + str(len(info)) + "  -> the same file, text in the details column")
     for error in page_errors:
         lines.append("Page error:                    page " + error)
     lines.append("")
@@ -198,15 +268,19 @@ def lidl(week):
 # =====================================================================================================
 def save_needs_review(week):
     """data/review/<store>/needs_review.csv of every store made this week -> data/review/needs_review_<week>.csv
-    the same 10 columns as data/output/offers_<week>.csv (made by load.py), + page and problems (why it was set aside)"""
-    WEEKLY_ROW = {"kaufland": load.kaufland, "netto": load.netto, "lidl": load.lidl}    # load.py: one row -> the 10 columns
-    columns = load.SIMPLE_COLUMNS + ["page", "problems"]
+    the same 10 columns as data/output/offers_<week>.csv (made by load.py), + page, problems (why it was set aside)
+    and details (the text the store read for it; for an info page: all its text)"""
+    WEEKLY_ROW = {"kaufland": load.kaufland, "netto": load.netto, "lidl": load.lidl, "penny": load.penny}    # load.py: one row -> the 10 columns
+    columns = load.SIMPLE_COLUMNS + ["page", "problems", "details"]
+    review_file = "data/review/needs_review_" + week + ".csv"
+    made_now = []
     rows = []
     for store in storage.stores():
         folder = "data/review/" + store
         # only stores made THIS week (verify.py writes offers_verified.csv and needs_review.csv together)
         if store not in WEEKLY_ROW or not os.path.exists(folder + "/offers_verified.csv"):
             continue
+        made_now.append(store)
         for r in read_rows(folder + "/needs_review.csv"):
             try:
                 row = WEEKLY_ROW[store](r)
@@ -217,18 +291,26 @@ def save_needs_review(week):
             row["store"] = store
             row["page"] = r.get("page", "")
             row["problems"] = r.get("problems", "")
+            row["details"] = " ".join((r.get("description") or "").split())      # the text read for it (one line)
             for column in columns:             # no empty cells, like the weekly file: yes/no -> "no", the rest -> "UNKNOWN"
                 if str(row.get(column) or "").strip() == "":
                     row[column] = load.DEFAULTS.get(column, "UNKNOWN")
             rows.append(row)
 
-    review_file = "data/review/needs_review_" + week + ".csv"
+    # stores NOT made in this run keep their rows (e.g. Penny added to a week that Kaufland, Netto and Lidl already did)
+    kept = [r for r in read_rows(review_file) if r.get("store") not in made_now]
+    for r in kept:
+        for column in columns:                 # an older file has no details column -> UNKNOWN (no empty cells)
+            if str(r.get(column) or "").strip() == "":
+                r[column] = load.DEFAULTS.get(column, "UNKNOWN")
+    rows = kept + rows
     os.makedirs("data/review", exist_ok=True)
     with open(review_file, "w", newline="", encoding="utf-8-sig") as file:
         writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
-    print("Needs review:", len(rows), "offers of all stores ->", review_file)
+    print("Needs review:", len(rows), "offers of all stores ->", review_file,
+          "(" + str(len(kept)) + " kept from stores not made in this run)" if kept else "")
 
 
 # =====================================================================================================
@@ -236,7 +318,7 @@ def save_needs_review(week):
 # (only when started as a program - python pipeline/evaluate.py - not when the tests read this file)
 # =====================================================================================================
 if __name__ == "__main__":
-    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
 
     # was there any result at all? (after the clean-up the work files are gone)
     if not any(os.path.exists("data/review/" + store + "/offers_checked.csv") for store in storage.stores()):

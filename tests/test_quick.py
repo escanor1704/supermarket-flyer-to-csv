@@ -1,7 +1,7 @@
 # test_quick.py - quick tests. GitHub runs them before the pipeline, and again before the weekly file is stored
 #
 # How it works:   python -m pytest -v tests/test_quick.py
-#   typos in the code, the settings file, the weight rules and price maths of every store,
+#   typos in the code, the settings file, the weight rules and price maths of every store, info pages set aside,
 #   and every weekly file: the 10 columns, no empty cells, real prices, the right week
 #
 # Tried and tuned:
@@ -20,7 +20,8 @@ import yaml
 sys.path.insert(0, "pipeline")                    # so that "import storage" finds pipeline/storage.py
 import storage
 import load                                       # pipeline/load.py: the weight rules of every store
-import validate                                   # pipeline/validate.py: the price maths of Netto and Lidl
+import validate                                   # pipeline/validate.py: the price maths of Netto, Lidl and Penny
+import structure                                  # pipeline/structure.py: the page text of info pages
 
 WEEKLY_FILES = "data/output/offers_*-W*.csv"         # one final file per week: offers_2026-W46.csv
 COLUMNS = ["week", "store", "offer_start_date", "offer_end_date", "brand",
@@ -94,6 +95,57 @@ def test_lidl_price_maths():
     assert validate.lidl_fits(1.99, sizes, unit_prices)
     assert not validate.lidl_fits(2.49, sizes, unit_prices)
     assert validate.lidl_unit_prices_of("1 WL = -.19") == [(1.0, "WL", 0.19)]
+
+
+def test_penny_weight():
+    """Penny's weight rule (load.py): the text after "je" -> '250 g', '1000 g', '0.7 l', 'Stück' (the same style)"""
+    assert load.penny_weight("250 g") == "250 g"
+    assert load.penny_weight("1.000 g") == "1000 g"                 # Penny writes 1000 g as "1.000 g"
+    assert load.penny_weight("400-g-Packung") == "400 g"
+    assert load.penny_weight("0,7 l") == "0.7 l"
+    assert load.penny_weight("20 x 0,5 l") == "20 x 0.5 l"
+    assert load.penny_weight("z. B. 500 g") == "500 g"
+    assert load.penny_weight("kg") == "1 kg"
+    assert load.penny_weight("Stück") == "Stück"
+    assert load.penny_weight("") == "UNKNOWN"
+
+
+def test_penny_price_maths():
+    """Penny's unit-price check (validate.py): 'je 250 g (1 kg = 3.96)' -> the price must be 0.99"""
+    text = "Mildgesäuert, je 250 g (1 kg = 3.96)"
+    assert validate.penny_fits(0.99, validate.penny_sizes(text), validate.penny_unit_prices(text))
+    assert not validate.penny_fits(1.15, validate.penny_sizes(text), validate.penny_unit_prices(text))
+    assert validate.penny_sizes("je 1.000 g") == [(1.0, "kg")]
+    assert validate.penny_sizes("je 1.200-g-Packung") == [(1.2, "kg")]
+
+
+def test_info_pages_are_set_aside():
+    """an info page / a text without a price (structure.py) is never checked as an offer, in every store:
+    validate.py only sets it aside, load.py writes UNKNOWN for offer_applied and app_or_card_price"""
+    reason = "not read as an offer: a page without offers (info or coupon page)"
+    assert validate.netto_check({"structure_notes": reason})[1] == [reason]
+    assert validate.lidl_check({"structure_notes": reason})[3] == [reason]
+    assert validate.penny_check({"structure_notes": reason})[3] == [reason]
+    for store, columns in [("kaufland", validate.KAUFLAND_COLUMNS), ("netto", validate.NETTO_COLUMNS),
+                           ("lidl", validate.LIDL_COLUMNS), ("penny", validate.PENNY_COLUMNS)]:
+        row = {column: "" for column in columns}
+        row["problems"] = reason
+        weekly_row = {"kaufland": load.kaufland, "netto": load.netto, "lidl": load.lidl, "penny": load.penny}[store](row)
+        assert weekly_row["offer_applied"] == "UNKNOWN" and weekly_row["app_or_card_price"] == "UNKNOWN", store
+
+
+def test_info_page_text():
+    """the text of an info page (details column): a text printed twice on the same spot is taken once,
+    Kaufland's page code and page number are left out, Netto's cents ("1." + "79") stay"""
+    def piece(text, left, top, block, line=0, size=10.0):
+        return {"text": text, "word": text, "left": left, "top": top, "block": block, "line": line, "size": size,
+                "horizontal": True}
+    kaufland_page = [piece("TIEFSTPREIS", 10, 10, 0, size=30), piece("TIEFSTPREIS", 10.5, 10.5, 0, size=30),
+                     piece("11_D49_6640_OES-RS", 10, 700, 1), piece("11", 300, 760, 2)]
+    assert structure.kaufland_page_text(kaufland_page) == "TIEFSTPREIS"
+    assert structure.kaufland_headline(kaufland_page) == "TIEFSTPREIS"
+    netto_page = [piece("XOX Pommes", 10, 10, 0), piece("1.", 10, 40, 1, size=37), piece("79", 40, 40, 1, size=22)]
+    assert structure.netto_page_text(netto_page) == "XOX Pommes | 1. 79"
 
 
 def test_weekly_files_are_healthy():

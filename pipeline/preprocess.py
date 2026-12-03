@@ -6,7 +6,7 @@
 #   python pipeline/preprocess.py 2026-W47   the pages of week 47, for every store that still needs it -> data/pages/<store>
 #   A flyer you put into data/flyers/<store> yourself (any name) gets its week from its own dates.
 #   Every store writes its dates its own way: Kaufland "MONTAG, 09.11.", Netto "Montag 09.11. – Samstag 14.11.26",
-#   Lidl only in the footer "47/2026".
+#   Lidl only in the footer "47/2026", Penny "KW 49 vom 30.11. – 5.12.2026" on page 1.
 #
 # Tried and tuned:
 #   - only the newest flyer was read -> Netto week 46 was never made; now every week that is not done yet is made
@@ -286,10 +286,100 @@ def lidl(week):
 
 
 # =====================================================================================================
+# PENNY - prints its week on page 1: "KW 49 vom 30.11. – 5.12.2026", and on the pages "Mo, 30.11. – Sa, 5.12."
+# =====================================================================================================
+def penny_flyer_week(pdf):
+    """read the week from the flyer's own dates -> '2026-W49'
+    Penny prints "KW 49 vom 30.11. – 5.12.2026" on page 1 (the last day has the year).
+    Without it: the date written most often ("Mo, 30.11.") in the year of today."""
+    text = ""
+    for page in pdf:
+        text = text + page.get_text() + "\n"
+    text = text.replace(" ", " ").replace(" ", " ").replace("\xa0", " ")      # thin spaces -> normal spaces
+    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
+    if match:
+        last_day = datetime.date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+        year, week_number, weekday = last_day.isocalendar()
+        return str(year) + "-W" + str(week_number).zfill(2)
+    days = []
+    today = datetime.date.today()
+    for day, month in re.findall(r"(?:Mo|Di|Mi|Do|Fr|Sa),? (\d{1,2})\.(\d{1,2})\.", text):
+        for year in [today.year - 1, today.year, today.year + 1]:          # the year closest to today
+            try:
+                date = datetime.date(year, int(month), int(day))
+            except ValueError:
+                continue
+            if abs((date - today).days) < 120:
+                days.append(date)
+                break
+    if len(days) == 0:
+        print("WARNING: no dates found in the Penny flyer - using this week")
+        days = [today]
+    start = max(days, key=days.count)                   # the date written most often
+    year, week_number, weekday = start.isocalendar()
+    return str(year) + "-W" + str(week_number).zfill(2)
+
+
+def penny_plan():
+    """Penny: name your own flyers, keep the newest weeks -> the weeks of all Penny flyers ['2026-W49']"""
+    store = "penny"
+    folder = storage.flyers_folder(store)
+
+    # 1. a flyer without a week in its name (you put it there yourself, e.g. PENNY-HZ-KW49-15A-11-60.pdf) -> its week
+    for name in sorted(os.listdir(folder)):
+        if name.lower().endswith(".pdf") and storage.week_of(name) is None:
+            pdf = pymupdf.open(folder + "/" + name)
+            week = penny_flyer_week(pdf)
+            pdf.close()                                # close it, so Windows lets us rename it
+            new_name = store + "_" + week + ".pdf"
+            os.replace(folder + "/" + name, folder + "/" + new_name)     # the same week again -> replaced
+            print("Named your flyer:", name, "->", new_name)
+
+    # 2. keep only the newest weeks of flyers
+    storage.delete_old_flyers(store)
+    flyers = storage.weekly_flyers(store)
+    if len(flyers) == 0:
+        print("No Penny flyer in", folder, "- Penny is skipped (Kaufland goes on)")
+    return [storage.week_of(name) for name in flyers]
+
+
+def penny(week):
+    """Penny: the pages of this week's flyer -> pictures + manifest.csv in data/pages/penny"""
+    pdf_path = storage.flyer_path("penny", week)
+    if not os.path.exists(pdf_path):
+        print("No Penny flyer of week", week, "- Penny is skipped for this week")
+        return
+    if storage.already_done("penny", week):
+        print("Week", week, "is already done for Penny ->", storage.weekly_file(week), "- not run again")
+        return
+    print("Working on", pdf_path)
+
+    output_folder = "data/pages/penny"
+    os.makedirs(output_folder, exist_ok=True)
+    pdf = pymupdf.open(pdf_path)
+    report = []
+    for page in pdf:
+        page_number = page.number + 1
+        picture = page.get_pixmap(dpi=300)                 # the page as a picture (300 DPI)
+        picture_name = "page_" + str(page_number) + ".png"
+        picture.save(output_folder + "/" + picture_name)
+        has_text = "yes" if len(page.get_text().strip()) > 50 else "no"
+        print("Page", page_number, "- text layer:", has_text)
+        report.append([page_number, has_text, picture_name])
+    pdf.close()
+    with open(output_folder + "/manifest.csv", "w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.writer(file)
+        writer.writerow(["page", "has_text_layer", "picture"])
+        writer.writerows(report)
+
+    print("Done! Week", week, "- pictures and manifest.csv saved in", output_folder)
+
+
+# =====================================================================================================
 # RUN (only when started as a program - not when the tests read this file)
 # =====================================================================================================
-STORE_PLANS = {"kaufland": kaufland_plan, "netto": netto_plan, "lidl": lidl_plan}
-STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+STORE_PLANS = {"kaufland": kaufland_plan, "netto": netto_plan, "lidl": lidl_plan, "penny": penny_plan}
+STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
 
 
 def plan():

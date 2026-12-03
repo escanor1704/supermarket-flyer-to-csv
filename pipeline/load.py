@@ -7,7 +7,7 @@
 #
 # Tried and tuned:
 #   - every store wrote the weight differently ("0,75 Liter", "200-g-Packg.", "2x100 g") -> one style: 0.75 l, 200 g, 2 x 100 g
-#   - the 10th column was only for Kaufland (kaufland_card_xtra) -> app_or_card_price: Kaufland Card, Netto app, Lidl Plus
+#   - the 10th column was only for Kaufland (kaufland_card_xtra) -> app_or_card_price: Kaufland Card, Netto app, Lidl Plus, PENNY App
 #   - one big file with all weeks, plus a detailed file -> one simple file per week
 
 import os
@@ -134,6 +134,8 @@ def kaufland(r):
         app_or_card_price = "yes"           # the flyer shows an extra price for Kaufland Card XTRA members
     else:
         app_or_card_price = "no"
+    if "not read as an offer" in r.get("problems", ""):
+        offer_applied, app_or_card_price = "UNKNOWN", "UNKNOWN"     # an info page / a text without a price: not known
     return {
         "week": r["week"],
         "store": r["store"],
@@ -200,6 +202,8 @@ def netto(r):
         app_or_card_price = "yes"           # the flyer shows an extra price with the Netto app
     else:
         app_or_card_price = "no"
+    if "not read as an offer" in r.get("problems", ""):
+        offer_applied, app_or_card_price = "UNKNOWN", "UNKNOWN"     # an info page / a text without a price: not known
     return {
         "week": r["week"],
         "store": r["store"],
@@ -260,6 +264,8 @@ def lidl(r):
         app_or_card_price = "yes"           # the flyer shows an extra price with Lidl Plus (the Lidl app)
     else:
         app_or_card_price = "no"
+    if "not read as an offer" in r.get("problems", ""):
+        offer_applied, app_or_card_price = "UNKNOWN", "UNKNOWN"     # an info page / a text without a price: not known
     return {
         "week": r["week"],
         "store": r["store"],
@@ -275,12 +281,82 @@ def lidl(r):
 
 
 # =====================================================================================================
+# PENNY: one verified row -> one row of the final file  (Penny's own helpers)
+# =====================================================================================================
+PENNY_WEIGHT_SIZE = (r"(?:(\d+)\s?x\s?)?(\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:,\d+)?)(?:\s?[–-]\s?(\d+(?:,\d+)?))?\s?-?\s?"
+                     r"(kg|g|ml|cl|l|Liter|Stück|St\.|m|Meter|WL|Blatt|Rollen)(?![A-Za-zäöüß])")
+PENNY_UNIT_NAMES = {"Liter": "l", "St.": "Stück", "Meter": "m"}
+
+
+def penny_number_text(text):
+    """'1.000' (German thousands) -> '1000' ,  '0,75' -> '0.75' ,  '500' -> '500'"""
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        text = text.replace(".", "")
+    number = float(text.replace(",", "."))
+    if number == int(number):
+        return str(int(number))
+    return str(round(number, 3))
+
+
+def penny_weight(text):
+    """Penny's weight text (written after "je") -> the size in the style of the final file:
+    '250 g' -> '250 g'     '1.000 g' -> '1000 g'     '400-g-Packung' -> '400 g'     '0,7 l' -> '0.7 l'
+    '20 x 0,5 l' -> '20 x 0.5 l'     'z. B. 500 g' -> '500 g'     'kg' (sold by the kilo) -> '1 kg'
+    'Stück' -> 'Stück'     'Set' -> 'Set'     no size at all -> 'UNKNOWN'"""
+    text = " ".join((text or "").replace("\xa0", " ").split())
+    sizes = []
+    for count, low, high, unit in re.findall(PENNY_WEIGHT_SIZE, text):
+        size = penny_number_text(low)
+        if high:
+            size = size + "-" + penny_number_text(high)
+        size = size + " " + PENNY_UNIT_NAMES.get(unit, unit)
+        if count:
+            size = count + " x " + size
+        if size not in sizes:
+            sizes.append(size)
+    if sizes:
+        return "; ".join(sizes)
+    if re.fullmatch(r"kg", text):
+        return "1 kg"
+    for word in ["Stück", "Set", "Packung", "Paar", "Bund", "Garnitur", "Topf", "Schale", "Netz"]:
+        if word.lower() in text.lower():
+            return word
+    return "UNKNOWN"
+
+
+def penny(r):
+    labels = r["labels"].split(", ")
+    if r["old_price_eur"] or r["discount_pct"] or r["app_price_eur"] or "Aktion" in labels:
+        offer_applied = "yes"        # old price / UVP, -XX%, a PENNY App price, or "Aktion"
+    else:
+        offer_applied = "no"
+    if r["app_price_eur"]:
+        app_or_card_price = "yes"           # the flyer shows an extra price with the PENNY App
+    else:
+        app_or_card_price = "no"
+    if "not read as an offer" in r.get("problems", ""):
+        offer_applied, app_or_card_price = "UNKNOWN", "UNKNOWN"     # an info page / a text without a price: not known
+    return {
+        "week": r["week"],
+        "store": r["store"],
+        "offer_start_date": r["valid_from"],
+        "offer_end_date": r["valid_to"],
+        "brand": r["brand"] or "UNKNOWN",   # the CAPITAL words at the start of the name ("MILPRIMA")
+        "product_name": r["product_name"],  # without the brand
+        "product_weight": penny_weight(r["weight"]),    # the same style as the other stores
+        "price_eur": price_text(r["offer_price_eur"]),
+        "offer_applied": offer_applied,
+        "app_or_card_price": app_or_card_price,
+    }
+
+
+# =====================================================================================================
 # RUN: every store of config/settings.yaml -> the final file of its week (all stores of a week in one file)
 # (only when started as a program - python pipeline/load.py - not when the tests read this file)
 # =====================================================================================================
 if __name__ == "__main__":
     os.makedirs("data/output", exist_ok=True)
-    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
 
     # 1. every store: its good offers -> rows of the weekly file, sorted by week
     rows_of_week = {}            # '2026-W47' -> the new rows of that week (all stores)

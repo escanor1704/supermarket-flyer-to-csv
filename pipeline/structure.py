@@ -6,6 +6,7 @@
 #   netto()      name in FrankfurterEF, unit price "(2.38 / kg)" under it, price = big euros + small cents in a box
 #   lidl()       all sizes measured against the description text, prices in yellow/red, dates from the
 #                "Ab Do. 19.11." banners, Lidl Plus = the price under "Mit Lidl Plus"
+#   penny()      name in AkkoForPenny-Bold, description under it, price = big Black number; on a teal box = PENNY App price
 #   Each one writes data/offers/<store>/offers.csv + page_summary.csv.
 #
 # Tried and tuned:
@@ -18,6 +19,13 @@
 #   - Kaufland's Thursday pages ("AB DO. 03.12.") got Monday as start day -> every page gets its own start day
 #     (the BIGGEST date at the top: a grey "AB MO. 30.11." can hide under it)
 #   - Lidl: the footer "Mehr auf lidl.de" became a product -> names with "lidl.de" are skipped
+#   - Penny: a price stands right of or under its text, sometimes far away -> the unit price decides first,
+#     then the distance, then a 2nd round further away
+#   - Penny app tiles ("-23% Nur mit der App"): the small number under the app price is the price WITHOUT the app
+#   - Penny bullet lines ("• Leistung 500 W") have the same hidden sign as the footnotes -> only "* ..." / "1 ..." are footnotes
+#   - Penny info and coupon pages were left out completely -> each one is a row now (headline + all its text), set aside for you
+#   - the same for Kaufland, Netto and Lidl: an info page -> one row, a text without a price -> its own row (both set aside);
+#     Netto's checkout pages and Kaufland's "Tiefstpreis" page hold real offers the rules miss -> now their text is kept
 
 import os
 import csv
@@ -99,6 +107,43 @@ def is_inside(x, y, box):
 
 def area(box):
     return (box["right"] - box["left"]) * (box["bottom"] - box["top"])
+
+
+def kaufland_page_text(pieces):
+    """all the text of a page, in reading order, for the details column: 'JETZT TEILNEHMEN & VIELE TOLLE GEWINNE ... | ...'
+    (left out: the page code '11_D49_6640_OES-RS', the empty date 'AB WOCHENTAG, 44.44.', the page number at the bottom,
+     a text printed twice on the same spot - big prices have a shadow - and the small print when it is there twice)"""
+    blocks = {}
+    for p in pieces:
+        word = p["text"].strip()
+        if word == "" or re.fullmatch(r"\(?\d{1,3}\)?|\d+_D\d\d.*|AB WOCHENTAG, 44\.44\.", word):
+            continue
+        blocks.setdefault(int(p["block"]), []).append(p)
+    texts = []
+    for number in sorted(blocks):
+        words, seen = [], []
+        for p in sorted(blocks[number], key=lambda p: (int(p["line"]), p["left"])):
+            word = p["text"].strip()
+            if not any(word == w and abs(left - p["left"]) <= 3 and abs(top - p["top"]) <= 3 for w, left, top in seen):
+                seen.append((word, p["left"], p["top"]))          # the same text on the same spot = a shadow -> once
+                words.append(word)
+        text = " ".join(" ".join(words).split())
+        if text and text not in texts:
+            texts.append(text)
+    return " | ".join(texts)
+
+
+def kaufland_headline(pieces):
+    """the biggest text of a page = its headline: 'UNSERE RETTERTÜTE' (a text printed twice is taken once)"""
+    words = [p for p in pieces if sum(ch.isalpha() for ch in p["text"]) >= 3]    # real words, not "-5%" or "2.69"
+    if not words:
+        return ""
+    biggest = max(p["size"] for p in words)
+    headline = []
+    for p in sorted(words, key=lambda p: (p["top"], p["left"])):
+        if p["size"] >= biggest - 0.5 and p["text"].strip() not in headline:
+            headline.append(p["text"].strip())
+    return " ".join(" ".join(headline).split())
 
 
 def kaufland():
@@ -370,10 +415,15 @@ def kaufland():
                     used_prices.append(price_number)
 
             # 8. one row per product
+            #    a text with no price, no "je" weight and no unit price is not an offer -> it is set aside (needs_review, details)
+            page_rows = []
             for product in products:
                 p = product["price"]
                 has_xtra = product["xtra"] or (p is not None and p["xtra"])     # "XTRA" at the product text or at its price box
-                all_offers.append({
+                notes = ""
+                if p is None and product["weight"] == "" and product["unit_price"] == "":
+                    notes = "not read as an offer: no price found for this text"
+                page_rows.append({
                     "page": page,
                     "page_type": page_type,
                     "origin": product["origin"],
@@ -389,8 +439,18 @@ def kaufland():
                     "other_prices": p["other_prices"] if p else "",
                     "discount_pct": p["discount"] if p else "",
                     "label": p["label"] if p else "",
+                    "structure_notes": notes,
                 })
                 print("Page", page, "-", product["brand"], product["product_name"], "->", p["word"] if p else "NO PRICE")
+            # 8b. a page without any offer (an info, coupon or game page): ONE row with its headline and all its text
+            #     -> it is not an offer, but it goes into needs_review_<week>.csv with the text in the details column
+            if not any(row["structure_notes"] == "" for row in page_rows):
+                page_rows = [{"page": page, "page_type": page_type, "origin": "", "brand": "",
+                              "product_name": kaufland_headline(pieces), "description": kaufland_page_text(pieces),
+                              "weight": "", "unit_price": "", "xtra": "", "xtra_unit_price": "", "offer_price": "",
+                              "regular_price": "", "other_prices": "", "discount_pct": "", "label": "",
+                              "structure_notes": "not read as an offer: a page without offers (info or coupon page)"}]
+            all_offers = all_offers + page_rows
 
             # 9. leftovers on this page: prices nobody took (missed product?) and products without a price
             unpaired_prices = []
@@ -464,7 +524,7 @@ def kaufland():
                     break
 
     # 11. save all offers in one file
-    if len(all_offers) == 0:
+    if not any(offer["structure_notes"] == "" for offer in all_offers):
         print("No offers found on any page - check the pages listed above.")
         exit(1)
     with open(output_folder + "/offers.csv", "w", newline="", encoding="utf-8-sig") as file:
@@ -478,7 +538,9 @@ def kaufland():
         writer.writeheader()
         writer.writerows(page_summary)
 
-    print("Done!", len(all_offers), "offers saved in", output_folder + "/offers.csv")
+    info_rows = sum(1 for offer in all_offers if offer["structure_notes"])
+    print("Done!", len(all_offers) - info_rows, "offers (+", info_rows, "info pages / texts without a price) saved in",
+          output_folder + "/offers.csv")
 
 
 # =====================================================================================================
@@ -609,6 +671,42 @@ def netto_money_text(value):
     return f"{value:.2f}"
 
 
+def netto_page_text(pieces):
+    """all the text of a page, in reading order, for the details column: 'Exklusive Angebote im Kassenbereich ... | ...'
+    (a text printed twice on the same spot is taken once - Netto prints some texts with a shadow;
+     lone numbers stay: the cents of a price "1." "79" are a piece of their own)"""
+    blocks = {}
+    for p in pieces:
+        if p["word"] == "":
+            continue
+        blocks.setdefault(int(p["block"]), []).append(p)
+    texts = []
+    for number in sorted(blocks):
+        words, seen = [], []
+        for p in sorted(blocks[number], key=lambda p: (int(p["line"]), p["left"])):
+            word = p["word"]
+            if not any(word == w and abs(left - p["left"]) <= 3 and abs(top - p["top"]) <= 3 for w, left, top in seen):
+                seen.append((word, p["left"], p["top"]))          # the same text on the same spot = a shadow -> once
+                words.append(word)
+        text = netto_join_lines(words)
+        if text and text not in texts:
+            texts.append(text)
+    return " | ".join(texts)
+
+
+def netto_headline(pieces):
+    """the biggest text of a page = its headline: 'Exklusive Angebote' (a text printed twice is taken once)"""
+    words = [p for p in pieces if sum(ch.isalpha() for ch in p["word"]) >= 3]    # real words, not "–10%" or "1."
+    if not words:
+        return ""
+    biggest = max(p["size"] for p in words)
+    headline = []
+    for p in sorted(words, key=lambda p: (p["top"], p["left"])):
+        if p["size"] >= biggest - 0.5 and p["word"] not in headline:
+            headline.append(p["word"])
+    return netto_join_lines(headline)
+
+
 def netto_row(page, product, box, app_box, page_dates):
     """one row of data/offers/netto/offers.csv: the product text + its price box + its app price box
     (product None = a price box that no product took - verify.py may still give it to a product)"""
@@ -633,6 +731,7 @@ def netto_row(page, product, box, app_box, page_dates):
         "app_multi_buy": app_box["multi"] if app_box and app_box["multi"] > 1 else "",
         "app_labels": ", ".join(app_box["labels"]) if app_box else "",
         "page_dates": page_dates,              # -> valid_from / valid_to after the last page (step 9)
+        "structure_notes": product.get("notes", ""),
     }
 
 
@@ -899,8 +998,12 @@ def netto():
 
             # 8. one row per product, + one row per normal price box that no product took
             #    (verify.py may give such a price to a product whose unit price says it must be that price)
+            #    a text with no price, no size and no unit price is not an offer -> it is set aside (needs_review, details)
             page_rows = []
             for product in products:
+                if product["price"] is None and product["app_price"] is None and product["weight"] == "" \
+                        and product["unit_price"] == "":
+                    product["notes"] = "not read as an offer: no price found for this text"
                 page_rows.append(netto_row(page, product, product["price"], product["app_price"], page_dates))
                 print("Page", page, "-", product["name"], "->",
                       product["price"]["value"] if product["price"] else "NO PRICE",
@@ -911,6 +1014,15 @@ def netto():
                     unpaired_prices.append(netto_money_text(price["value"]))
                     if not price["app"]:
                         page_rows.append(netto_row(page, None, price, None, page_dates))
+            # 8b. a page without any offer (an info, coupon or game page): ONE row with its headline and all its text
+            #     -> it is not an offer, but it goes into needs_review_<week>.csv with the text in the details column
+            #     (Netto's checkout pages "Exklusive Angebote im Kassenbereich" are read only like this: price tables)
+            if not any(r["product_name"] and r["structure_notes"] == "" for r in page_rows):
+                page_rows = [r for r in page_rows if r["structure_notes"] == ""]
+                info = {"name": netto_headline(pieces), "description": netto_page_text(pieces), "weight": "",
+                        "unit_price": "", "app_unit_price": "", "price_without_app": None,
+                        "notes": "not read as an offer: a page without offers (info or coupon page)"}
+                page_rows.append(netto_row(page, info, None, None, page_dates))
             all_offers = all_offers + page_rows
             page_summary.append({
                 "page": page,
@@ -942,7 +1054,7 @@ def netto():
         del offer["page_dates"]
 
     # 10. save all offers in one file + the page summary (used by evaluate.py)
-    if not any(offer["product_name"] for offer in all_offers):
+    if not any(offer["product_name"] and offer["structure_notes"] == "" for offer in all_offers):
         raise Exception("no Netto products found on any page - did Netto change the flyer design (fonts)?")
     with open(output_folder + "/offers.csv", "w", newline="", encoding="utf-8-sig") as file:
         writer = csv.DictWriter(file, fieldnames=all_offers[0].keys())
@@ -952,8 +1064,10 @@ def netto():
         writer = csv.DictWriter(file, fieldnames=page_summary[0].keys())
         writer.writeheader()
         writer.writerows(page_summary)
-    products = sum(1 for offer in all_offers if offer["product_name"])
-    print("Done!", products, "Netto products (+", len(all_offers) - products, "prices without a product) saved in",
+    products = sum(1 for offer in all_offers if offer["product_name"] and offer["structure_notes"] == "")
+    info_rows = sum(1 for offer in all_offers if offer["structure_notes"])
+    print("Done!", products, "Netto products (+", len(all_offers) - products - info_rows, "prices without a product, +",
+          info_rows, "info pages / texts without a price) saved in",
           output_folder + "/offers.csv | main dates:", main_dates[0], "-", main_dates[1])
 
 
@@ -1225,6 +1339,41 @@ def lidl_money(value):
     if value is None:
         return ""
     return f"{value:.2f}"
+
+
+def lidl_page_text(pieces):
+    """all the text of a page, in reading order, for the details column: 'Günstiger tanken mit Lidl Plus | ...'
+    (a text printed twice on the same spot is taken once; lone numbers stay: they can be the cents of a price)"""
+    blocks = {}
+    for p in pieces:
+        if p["word"] == "":
+            continue
+        blocks.setdefault(int(p["block"]), []).append(p)
+    texts = []
+    for number in sorted(blocks):
+        words, seen = [], []
+        for p in sorted(blocks[number], key=lambda p: (int(p["line"]), p["left"])):
+            word = p["word"]
+            if not any(word == w and abs(left - p["left"]) <= 3 and abs(top - p["top"]) <= 3 for w, left, top in seen):
+                seen.append((word, p["left"], p["top"]))          # the same text on the same spot = a shadow -> once
+                words.append(word)
+        text = " ".join(" ".join(words).split())
+        if text and text not in texts:
+            texts.append(text)
+    return " | ".join(texts)
+
+
+def lidl_headline(pieces):
+    """the biggest text of a page = its headline: 'Von Herzen für Kinder' (a text printed twice is taken once)"""
+    words = [p for p in pieces if p["horizontal"] and sum(ch.isalpha() for ch in p["word"]) >= 3]
+    if not words:
+        return ""
+    biggest = max(p["size"] for p in words)
+    headline = []
+    for p in sorted(words, key=lambda p: (p["top"], p["left"])):
+        if p["size"] >= biggest - 0.5 and p["word"] not in headline:
+            headline.append(p["word"])
+    return " ".join(" ".join(headline).split())
 
 
 def lidl_row(week, page, product, box, app_box, start, end):
@@ -1735,6 +1884,23 @@ def lidl():
 
             # 10f. the rows of this page: every product, + every normal price box that no product took
             #      (verify.py may give such a price to a product whose unit price says it must be that price)
+            #      a text with no price, no size and no unit price is not an offer -> it is set aside (needs_review, details)
+            products_read = len(products)
+            offers_on_page = 0
+            for product in products:
+                if product["price"] is None and product["app_price"] is None and product["weight"] == "" \
+                        and not lidl_unit_prices_of(product["description"]):
+                    product["extra_notes"].append("not read as an offer: no price found for this text")
+                else:
+                    offers_on_page = offers_on_page + 1
+            # 10g. a page without any offer (an info, coupon or travel page): ONE row with its headline and all its text
+            #      -> it is not an offer, but it goes into needs_review_<week>.csv with the text in the details column
+            if offers_on_page == 0:
+                info = {"brand": "", "name": lidl_headline(pieces), "description": lidl_page_text(pieces), "weight": "",
+                        "unit_price": "", "weight_box_size": "", "labels": [], "price_candidates": "",
+                        "extra_notes": ["not read as an offer: a page without offers (info or coupon page)"],
+                        "left": 0, "right": page["width"], "top": 0, "bottom": 0, "price": None, "app_price": None}
+                products = [info]                     # (the texts without a price are inside the page text)
             for product in products:
                 page_entries.append((page["number"], product, product["price"], product["app_price"], banners))
             unpaired = []
@@ -1745,7 +1911,7 @@ def lidl():
                         page_entries.append((page["number"], None, price, None, banners))
             page_summary.append({
                 "page": page["number"],
-                "products": len(products),
+                "products": products_read,
                 "prices": len(prices),
                 "products_without_price": sum(1 for p in products if p["price"] is None and p["app_price"] is None),
                 "unpaired_prices": " ".join(unpaired),
@@ -1771,7 +1937,7 @@ def lidl():
         all_offers.append(lidl_row(week, page_number, product, box, app_box, start, end))
 
     # 12. save all offers in one file + the page summary (used by evaluate.py)
-    if not any(offer["product_name"] for offer in all_offers):
+    if not any(offer["product_name"] and "not read as an offer" not in offer["structure_notes"] for offer in all_offers):
         raise Exception("no Lidl products found on any page - did Lidl change the flyer design?")
     with open(output_folder + "/offers.csv", "w", newline="", encoding="utf-8-sig") as file:
         writer = csv.DictWriter(file, fieldnames=all_offers[0].keys())
@@ -1781,7 +1947,8 @@ def lidl():
         writer = csv.DictWriter(file, fieldnames=page_summary[0].keys())
         writer.writeheader()
         writer.writerows(page_summary)
-    products_found = sum(1 for offer in all_offers if offer["product_name"])
+    products_found = sum(1 for offer in all_offers if offer["product_name"] and "not read as an offer" not in offer["structure_notes"])
+    info_rows = sum(1 for offer in all_offers if "not read as an offer" in offer["structure_notes"])
     print("Week:", week, "| main dates:", main_dates[0], "-", main_dates[1])
     print("Measured description size:", D, "| price at least:", round(PRICE_MIN, 1), "| name fonts seen:", bold_fonts[:5])
     print("Price colour check:", spots_coloured, "of", spots_total, "big price numbers are yellow/red -> colour rule",
@@ -1789,8 +1956,607 @@ def lidl():
     print("Prices read:", sum(price_colours.values()), "| by colour:", price_colours, "| spare (other colour):", spare_total)
     if pages_without_prices:
         print("Pages with products but NO price as text:", pages_without_prices, "(the prices there are probably pictures)")
-    print("Done!", products_found, "Lidl products (+", len(all_offers) - products_found, "prices without a product) saved in",
-          output_folder + "/offers.csv")
+    print("Done!", products_found, "Lidl products (+", len(all_offers) - products_found - info_rows, "prices without a product, +",
+          info_rows, "info pages / texts without a price) saved in", output_folder + "/offers.csv")
+
+
+# =====================================================================================================
+# PENNY - how the text LOOKS on a Penny flyer  (everything here is Penny's own: nothing from the other parts)
+#   brand + name  = AkkoForPenny-Bold, size 7.5 (bigger on big offers) -> "MILPRIMA" + "Deutsche Markenbutter*"
+#   description   = AkkoForPenny-Regular, the lines under the name     -> "Mildgesäuert, je 250 g (1 kg = 3.96)"
+#   price         = AkkoForPenny-Black, big, on a YELLOW circle         -> "0.99"
+#   app price     = the same on a TEAL box ("Nur mit App")              -> "1.49"  (the text says it too: "mit PENNY App 1.49")
+#   old price     = a small Black number right under the price          -> "1.15",  or "UVP 59.99"
+#   discount      = "-33%" next to the price
+#   dates         = at the top of a page: "Mo, 30.11. – Sa, 5.12.", "Ab Do, 3.12."   (a page without dates: the whole week)
+# =====================================================================================================
+PENNY_TEAL = "#007d85"             # the box behind a PENNY App price
+PENNY_PRICE = r"(\d{1,4})\.(\d\d)"
+PENNY_NUMBER = r"\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:,\d+)?"          # "1.000" (= 1000, German thousands), "500", "0,75"
+PENNY_UNIT = r"(kg|g|ml|cl|l|Liter|Stück|St\.|m|Meter|WL|Blatt|Rollen)(?![A-Za-zäöüß])"
+PENNY_UNIT_PRICE = r"\((\d+(?:,\d+)?)\s?(kg|g|l|ml|m|Stück|St\.|WL|Blatt)\s?=\s?(\d+\.\d\d)\)"   # "(1 kg = 3.96)"
+PENNY_WEEKDAY = r"(?:Mo|Di|Mi|Do|Fr|Sa|So)"
+PENNY_DATE = PENNY_WEEKDAY + r",?\s?(\d{1,2})\.(\d{1,2})\."                                     # "Do, 3.12."
+PENNY_NOT_BRANDS = ["XXL", "BIO", "NEU", "MSC", "ASC", "TOP", "DEAL", "UVP", "MHD"]   # capital words that are not a brand
+
+
+def penny_clean(text):
+    """the invisible characters out: soft hyphen, thin spaces, the bell before footnotes, the 'no-break' hyphen"""
+    for old, new in [("\xad", ""), (" ", " "), (" ", " "), ("\xa0", " "), ("\x07", ""), ("‑", "-"), ("​", "")]:
+        text = text.replace(old, new)
+    return text
+
+
+def penny_join_lines(lines):
+    """join lines into one text and repair words split over two lines:
+    'Weih-' + 'nachtsmann' -> 'Weihnachtsmann',  'Rinder-' + 'Suppenfleisch' -> 'Rinder-Suppenfleisch'"""
+    text = ""
+    for line in lines:
+        line = line.strip()
+        if line == "":
+            continue
+        if text.endswith("-") and line.split()[0] in ["oder", "und"]:
+            text = text + " " + line                    # "Zirben-" + "oder Trüffeltraum" -> "Zirben- oder Trüffeltraum"
+        elif text.endswith("-") and line[0].islower() and not text.endswith(" -"):
+            text = text[:-1] + line                     # a word split over two lines
+        elif text.endswith("-") and not text.endswith(" -"):
+            text = text + line                          # "Rinder-" + "Suppenfleisch"
+        elif text:
+            text = text + " " + line
+        else:
+            text = line
+    return " ".join(text.split())
+
+
+def penny_mostly_capitals(text):
+    """True if at least 80% of the letters are capitals: 'PIKKOLO', 'HOKUS POKUS'"""
+    letters = [ch for ch in text if ch.isalpha()]
+    return len(letters) >= 4 and sum(1 for ch in letters if ch.isupper() or ch == "ß") >= 0.8 * len(letters)
+
+
+def penny_amount(text):
+    """'1.000' -> 1000 (German thousands) ,  '0,75' -> 0.75 ,  '500' -> 500"""
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        return float(text.replace(".", ""))
+    return float(text.replace(",", "."))
+
+
+def penny_sizes(text):
+    """every size in a description -> [(0.25, 'kg'), (1.5, 'l'), ...]   (the unit prices themselves are left out)
+    'je 250 g' -> 0.25 kg ,  'je 1.000 g' -> 1 kg ,  'je 1.200-g-Packung' -> 1.2 kg ,  '6 x 1,5-l-Fl.' -> 9 l"""
+    text = re.sub(PENNY_UNIT_PRICE, " ", text)
+    result = []
+    for count, amount, unit in re.findall(r"(?:(\d+)\s?x\s?)?(" + PENNY_NUMBER + r")\s?-?\s?" + PENNY_UNIT, text):
+        total = penny_amount(amount) * (int(count) if count else 1)
+        if unit == "g":
+            result.append((total / 1000, "kg"))
+        elif unit == "ml":
+            result.append((total / 1000, "l"))
+        elif unit == "cl":
+            result.append((total / 100, "l"))
+        elif unit in ["l", "Liter"]:
+            result.append((total, "l"))
+        elif unit in ["Stück", "St."]:
+            result.append((total, "Stück"))
+        else:
+            result.append((total, unit))
+    return result
+
+
+def penny_unit_prices(text):
+    """'(1 kg = 3.96)' -> [(1.0, 'kg', 3.96)] ,  '(100 g = 0.89)' -> [(0.1, 'kg', 0.89)]"""
+    result = []
+    for amount, unit, value in re.findall(PENNY_UNIT_PRICE, text):
+        base = float(amount.replace(",", "."))
+        if unit == "g":
+            base, unit = base / 1000, "kg"
+        elif unit == "ml":
+            base, unit = base / 1000, "l"
+        elif unit == "St.":
+            unit = "Stück"
+        result.append((base, unit, float(value)))
+    return result
+
+
+def penny_fits(price, sizes, unit_prices):
+    """True if price / size = a printed unit price, for ANY size and ANY unit price (1% or 1 cent for rounding)"""
+    if price is None:
+        return False
+    for base, base_unit, unit_price in unit_prices:
+        for size, size_unit in sizes:
+            if size_unit == base_unit and size > 0:
+                if abs(price / size * base - unit_price) <= max(unit_price * 0.01, 0.01):
+                    return True
+    return False
+
+
+def penny_weight_text(description):
+    """the size as written after "je" (or "z. B."): 'Mildgesäuert, je 250 g (1 kg = 3.96)' -> '250 g' ,
+    'versch. Gewichte, z. B. 500 g' -> 'z. B. 500 g' ,  'je 500-g-Netz' -> '500-g-Netz' ,  nothing -> ''"""
+    description = re.sub(r"\s\d+\.\d\d\b", "", description)     # 'je Stück 9.99' -> 'je Stück' (a price is no weight)
+    description = re.split(r"\s(?:Einzelpreis|ohne PENNY|mit PENNY|UVP)\b", description)[0]
+    found = re.search(r"\b(?:je|Je)\s(.+?)(?=\s?\(|,\s|,$|;|\s•|$)", description)    # "je 0,7-l-Flasche": a comma IN a number stays
+    if found:
+        return found.group(1).strip()
+    found = re.search(r"\b(z\.\s?B\.\s.+?)(?=\s?\(|,\s|,$|;|\s•|$)", description)
+    if found:
+        return found.group(1).strip()
+    return ""
+
+
+def penny_brand_and_name(name):
+    """the CAPITAL words at the start are the brand: 'MILPRIMA Deutsche Markenbutter' -> ('MILPRIMA', 'Deutsche Markenbutter'),
+    'COCA-COLA oder FANTA Erfrischungsgetränk' -> ('COCA-COLA oder FANTA', 'Erfrischungsgetränk'),  'Frische Kohlrouladen' -> ('', ...)"""
+    words = name.split()
+    brand = []
+    for i, word in enumerate(words):
+        letters = [ch for ch in word if ch.isalpha()]
+        capital = len(letters) >= 2 and all(ch.isupper() or ch == "ß" for ch in letters) and word.strip(".,") not in PENNY_NOT_BRANDS
+        joiner = word in ["oder", "&", "+", "und"] and brand and i + 1 < len(words) and words[i + 1].isupper()
+        if capital or joiner:
+            brand.append(word)
+        else:
+            break
+    if len(brand) == len(words):                          # only capitals: a name like "TOFFIFEE" -> name, no brand
+        return "", name
+    while brand and brand[-1] in ["oder", "&", "+", "und"]:
+        brand.pop()
+    return " ".join(brand), " ".join(words[len(brand):])
+
+
+def penny_to_date(day, month, monday):
+    """day + month without a year -> the date closest to the Monday of the week ('3.12.' + 2026-11-30 -> 2026-12-03)"""
+    best = None
+    for year in [monday.year - 1, monday.year, monday.year + 1]:
+        try:
+            date = datetime.date(year, int(month), int(day))
+        except ValueError:
+            continue
+        if best is None or abs((date - monday).days) < abs((best - monday).days):
+            best = date
+    return best
+
+
+def penny_money(value):
+    """1.5 -> '1.50' ,  None -> ''"""
+    if value is None:
+        return ""
+    return f"{value:.2f}"
+
+
+def penny_page_text(pieces):
+    """all the text of a page, in reading order, for the details column: 'Nordmanntanne zum kleinen Preis … | Für dich ...'
+    (the page code at the side '28_01-11-12-13' and lone footnote numbers are left out)"""
+    blocks = {}
+    for p in pieces:
+        if re.fullmatch(r"\d{2}_[\d_-]+.*|\d{1,2}|Mit Hilfe von KI erstellt", p["word"]) or p["word"] == "":
+            continue
+        blocks.setdefault(p["block"], []).append(p)
+    texts = []
+    for number in sorted(blocks, key=lambda b: int(b)):
+        words = [p["word"] for p in sorted(blocks[number], key=lambda p: (int(p["line"]), p["left"]))]
+        texts.append(penny_join_lines(words))
+    return " | ".join(t for t in texts if t)
+
+
+def penny_headline(pieces):
+    """the biggest text of a page = its headline: 'Nordmanntanne zum kleinen Preis'"""
+    words = [p for p in pieces if sum(ch.isalpha() for ch in p["word"]) >= 3]     # real words, not "-5€" or "…"
+    if not words:
+        return ""
+    biggest = max(p["size"] for p in words)
+    return penny_join_lines([p["word"] for p in sorted(words, key=lambda p: (p["top"], p["left"])) if p["size"] >= biggest - 0.5])
+
+
+def penny_row(page, product, price, app, start, end):
+    """one row of data/offers/penny/offers.csv: the product text + its price + its app price
+    (product None = a price that no product took - verify.py may still give it to a product)"""
+    if product is None:
+        product = {"brand": "", "name": "", "description": "", "weight": "", "notes": []}
+    notes = list(product["notes"])
+    return {
+        "page": page,
+        "brand": product["brand"],
+        "product_name": product["name"],
+        "weight": product["weight"],
+        "description": product["description"],
+        "price_eur": penny_money(price["value"]) if price else "",
+        "old_price_eur": penny_money(price["old"]) if price else "",
+        "uvp_eur": penny_money(price["uvp"]) if price else "",
+        "discount_pct": price["discount"] if price and price["discount"] is not None else "",
+        "app_price_eur": penny_money(app["value"]) if app else "",
+        "app_old_price_eur": penny_money(app["old"]) if app else "",
+        "app_discount_pct": app["discount"] if app and app["discount"] is not None else "",
+        "labels": ", ".join((price["labels"] if price else []) + (app["labels"] if app else [])),
+        "valid_from": start.isoformat() if start else "",
+        "valid_to": end.isoformat() if end else "",
+        "structure_notes": "; ".join(notes),
+    }
+
+
+def penny():
+    """Penny: text pieces + boxes -> data/offers/penny/offers.csv + page_summary.csv"""
+    input_folder = "data/text/penny"
+    output_folder = "data/offers/penny"
+    os.makedirs(output_folder, exist_ok=True)
+    week = storage.current_week()
+    year, week_number = int(week[:4]), int(week[-2:])
+    monday = datetime.date.fromisocalendar(year, week_number, 1)
+    main_dates = (monday, monday + datetime.timedelta(days=5))        # Monday - Saturday, if the flyer says nothing else
+    all_offers = []        # one row per product (+ one row per price that no product took)
+    page_summary = []      # one row per page: what was found and what was left over
+
+    page = 1
+    while os.path.exists(input_folder + "/page_" + str(page) + ".csv"):
+        try:                          # if one page causes an error, note it and go on with the next page
+
+            # 1. read the text pieces and the coloured boxes of this page (made by ocr.py)
+            pieces = []
+            with open(input_folder + "/page_" + str(page) + ".csv", encoding="utf-8-sig") as file:
+                for row in csv.DictReader(file):
+                    for key in ["left", "top", "right", "bottom", "size"]:
+                        row[key] = float(row[key])
+                    row["word"] = penny_clean(row["text"]).strip()
+                    pieces.append(row)
+            boxes = []
+            with open(input_folder + "/boxes_" + str(page) + ".csv", encoding="utf-8-sig") as file:
+                for row in csv.DictReader(file):
+                    for key in ["left", "top", "right", "bottom"]:
+                        row[key] = float(row[key])
+                    boxes.append(row)
+
+            # 2. the dates at the top of the page: "Mo, 30.11. – Sa, 5.12." or "Ab Do, 3.12." (else the whole week)
+            top_text = " ".join(p["word"] for p in sorted(pieces, key=lambda p: (round(p["top"]), p["left"]))
+                                if p["top"] < 120 and "Bold" in p["font"] and p["size"] >= 12)
+            days = [penny_to_date(day, month, monday) for day, month in re.findall(PENNY_DATE, top_text)]
+            days = list(dict.fromkeys(day for day in days if day is not None))   # a banner printed twice counts once
+            start, end = main_dates
+            if days:
+                start = days[0]
+                if len(days) > 1 and days[1] >= start:
+                    end = days[1]
+
+            # 3. the prices: big AkkoForPenny-Black numbers. The box under a price says its kind:
+            #    teal = PENNY App price, anything else (yellow circle, red, white tile) = the normal price
+            prices = []
+            for p in pieces:
+                if "Black" in p["font"] and p["size"] >= 14 and re.fullmatch(PENNY_PRICE, p["word"]):
+                    x, y = (p["left"] + p["right"]) / 2, (p["top"] + p["bottom"]) / 2
+                    under = [b for b in boxes if b["left"] <= x <= b["right"] and b["top"] <= y <= b["bottom"]]
+                    under.sort(key=lambda b: (b["right"] - b["left"]) * (b["bottom"] - b["top"]))   # the smallest box first
+                    fill = under[0]["fill"] if under else ""
+                    prices.append({"value": float(p["word"]), "left": p["left"], "top": p["top"], "right": p["right"],
+                                   "bottom": p["bottom"], "size": p["size"], "app": fill == PENNY_TEAL,
+                                   "old": None, "uvp": None, "discount": None, "labels": [], "owner": None})
+
+            # 4. what belongs to a price: the old price (a small Black number right under it), "UVP 59.99",
+            #    "-33%" and "Aktion" (the nearest price wins)
+            def nearest_price(p, max_distance):
+                best, best_distance = None, max_distance
+                for price in prices:
+                    dx = max(0, price["left"] - p["right"], p["left"] - price["right"])
+                    dy = max(0, price["top"] - p["bottom"], p["top"] - price["bottom"])
+                    distance = (dx ** 2 + dy ** 2) ** 0.5
+                    if distance < best_distance:
+                        best, best_distance = price, distance
+                return best
+            for p in pieces:
+                if "Black" not in p["font"]:
+                    continue
+                if 6.5 <= p["size"] < 14 and re.fullmatch(PENNY_PRICE, p["word"]):
+                    for price in prices:                  # the old price: right under the price, at the same place
+                        if (0 <= p["top"] - price["bottom"] + 6 <= 14 and p["left"] >= price["left"] - 5
+                                and p["right"] <= price["right"] + 15 and price["old"] is None):
+                            price["old"] = float(p["word"])
+                            break
+                elif re.fullmatch(r"UVP\s?" + PENNY_PRICE, p["word"]):
+                    price = nearest_price(p, 40)
+                    if price:
+                        price["uvp"] = float(p["word"].replace("UVP", "").strip())
+                elif re.fullmatch(r"-\d{1,2}\s?%", p["word"]):
+                    price = nearest_price(p, 60)
+                    if price and price["discount"] is None:
+                        price["discount"] = int(p["word"].strip("-% "))
+                elif p["word"] == "Aktion":
+                    price = nearest_price(p, 40)
+                    if price and "Aktion" not in price["labels"]:
+                        price["labels"].append("Aktion")
+            for p in pieces:          # "mit 55 Treuepunkten" starts under the product, its price stands above it on the right
+                if p["word"].startswith("mit") and "Treuepunkt" in p["word"]:
+                    above = [price for price in prices if 0 <= p["top"] - price["bottom"] <= 40
+                             and p["left"] - 10 <= price["left"] <= p["left"] + 160]
+                    if above:
+                        price = min(above, key=lambda price: p["top"] - price["bottom"])
+                        if "Treuepunkte" not in price["labels"]:
+                            price["labels"].append("Treuepunkte")
+
+            # 5. the product texts: a column of lines that starts with a bold name, then the description lines
+            #    (small text = footnote marks "2, 3", text with the bell sign = the footnotes at the bottom)
+            lines = {}
+            for p in pieces:
+                if "Black" in p["font"] or p["word"] == "" or re.match(r"\s*(?:\*|\d{1,2})\s?\x07", p["text"]) or "©" in p["text"]:
+                    continue                              # a price/label, or a footnote at the bottom of the page
+                bold = "Bold" in p["font"]
+                if (bold and not 7.0 <= p["size"] <= 12.5) or (not bold and not 6.2 <= p["size"] <= 11.5):
+                    continue
+                lines.setdefault((p["block"], p["line"]), []).append(p)
+            line_list = []
+            for parts in lines.values():
+                parts.sort(key=lambda p: p["left"])
+                text = " ".join(p["word"] for p in parts)
+                bold = "Bold" in parts[0]["font"] or (parts[0]["word"] == "oder" and any("Bold" in p["font"] for p in parts))
+                # "Mini-Geldbörse*" + ", je Stück 5.99" on one line: the bold start is the name, the rest is description
+                name_count = 0                            # "TWIX" + "oder" + "SNICKERS": an "oder" between bold words is in the name
+                while bold and name_count < len(parts):
+                    part = parts[name_count]
+                    joiner = part["word"] in ["oder", "und", "&"] and name_count + 1 < len(parts) \
+                        and "Bold" in parts[name_count + 1]["font"]
+                    if "Bold" not in part["font"] and not joiner:
+                        break
+                    name_count = name_count + 1
+                line_list.append({"text": text, "bold": bold, "size": max(p["size"] for p in parts),
+                                  "name_text": " ".join(p["word"] for p in parts[:name_count]),
+                                  "rest_text": " ".join(p["word"] for p in parts[name_count:]).lstrip(", "),
+                                  "left": min(p["left"] for p in parts), "right": max(p["right"] for p in parts),
+                                  "top": min(p["top"] for p in parts), "bottom": max(p["bottom"] for p in parts)})
+            line_list.sort(key=lambda l: (l["top"], l["left"]))
+            texts = []                                    # each: a list of lines (name lines first)
+            for line in line_list:
+                placed = False
+                for t in texts:
+                    last = t[-1]
+                    same_column = -3 <= line["left"] - t[0]["left"] <= (3 if line["bold"] else 8)   # bullets: indented
+                    below = line["top"] - last["bottom"]
+                    after_oder = last["text"].endswith(" oder") or last["text"] == "oder"
+                    if line["bold"] and not last["bold"] and not after_oder:
+                        continue                          # a new bold name = the next product
+                    big_lines = line["bold"] and last["bold"] and line["size"] >= 11.5 and last["size"] >= 11.5
+                    if big_lines:                         # an arched big title over 2 lines: "SCHAMPUS" / "PARTY-KNALLER"
+                        same_column = abs(line["left"] - last["left"]) <= 12
+                    if same_column and (-40 if big_lines else -4) <= below <= 4:
+                        t.append(line)
+                        placed = True
+                        break
+                if not placed:
+                    texts.append([line])
+
+            # "Birnenhälften ... (1 kg = 6.94) oder" + in the next column "Pfirsichhälften ..." = ONE offer
+            for t in texts:
+                if t and (t[-1]["text"].endswith(" oder") or t[-1]["text"] == "oder"):
+                    for other in texts:
+                        if other is not t and other and other[0]["bold"] and \
+                                0 <= other[0]["left"] - t[0]["left"] <= 160 and t[0]["top"] - 2 <= other[0]["top"] <= t[-1]["bottom"]:
+                            t.extend(other)
+                            other.clear()
+                            break
+            texts = [t for t in texts if t]
+
+            def text_gap(a, b):
+                dx = max(0, min(l["left"] for l in a) - max(l["right"] for l in b), min(l["left"] for l in b) - max(l["right"] for l in a))
+                dy = max(0, a[0]["top"] - b[-1]["bottom"], b[0]["top"] - a[-1]["bottom"])
+                return (dx ** 2 + dy ** 2) ** 0.5
+            named = [t for t in texts if t[0]["bold"] and not t[0]["text"].startswith("Einzelpreis")]
+            for t in texts:
+                lone_app_text = not t[0]["bold"] and re.match(r"(?:ohne|mit) PENNY", t[0]["text"])
+                if lone_app_text or t[0]["text"].startswith("Einzelpreis"):
+                    near = [n for n in named if n is not t and text_gap(n, t) <= 80]
+                    # "mit PENNY App 3.39 (1 kg = 6.40)": the product whose size makes this maths fit (530 g) comes first,
+                    # even if another product text is closer
+                    lone_text = " ".join(l["text"] for l in t)
+                    value = re.search(r"PENNY App\s(\d+\.\d\d)", lone_text)
+                    if value:
+                        fitting = [n for n in named if n is not t and text_gap(n, t) <= 250 and penny_fits(
+                            float(value.group(1)), penny_sizes(" ".join(l["text"] for l in n if not l["bold"])),
+                            penny_unit_prices(lone_text))]
+                        if fitting:
+                            near = fitting
+                    if near:
+                        nearest = min(near, key=lambda n: text_gap(n, t))
+                        nearest.extend(dict(l, bold=False) for l in t)    # added to that product's description
+                        t.clear()
+            texts = [t for t in texts if t]
+
+            products = []
+            for t in texts:
+                if not t[0]["bold"]:
+                    continue                              # no bold name on top: a text about something, not a product
+                big_title = t[0]["size"] >= 11.5 and penny_mostly_capitals(" ".join(l["text"] for l in t))
+                has_description = any(not l["bold"] or l["rest_text"] for l in t)
+                if not has_description and not big_title:
+                    continue                              # only bold and small: a label like "Im Aufsteller", "2 Liter"
+                if big_title and not has_description:
+                    t = sorted(t, key=lambda l: l["bottom"])      # an arched title: "DICKE" + "BRRRUMMER XXL"
+                name_lines, description_lines = [], []
+                previous_bold = True
+                for l in t:
+                    if l["bold"] and not previous_bold:   # "... (1 kg = 9.56) oder" + "Senf-Dill-Sauce*"
+                        name_lines.append("oder")
+                        if description_lines[-1].endswith(" oder"):
+                            description_lines[-1] = description_lines[-1][:-5]
+                        elif description_lines[-1] == "oder":
+                            description_lines.pop()
+                    if l["bold"]:
+                        name_lines.append(l["name_text"])
+                        if l["rest_text"]:
+                            description_lines.append(l["rest_text"])
+                    else:
+                        description_lines.append(l["text"])
+                    previous_bold = l["bold"] and not l["rest_text"]
+                name = penny_join_lines(name_lines)
+                description = penny_join_lines(description_lines)
+                name = re.sub(r"\s?\*+", "", name).strip()     # the footnote star "Weihnachtsmann*"
+                if len(name) < 3 or name.startswith("Einzelpreis"):
+                    continue                              # "Einzelpreis je 1 l 0.85": the single price of a crate, not a product
+                brand, product_name = penny_brand_and_name(name)
+                notes = []
+                if big_title and all(l["bold"] for l in t):
+                    notes.append("name from a big title")
+                app_in_text = re.search(r"\bmit PENNY App\s(\d+\.\d\d)", description)
+                without_app = re.search(r"\bohne PENNY App\s(\d+\.\d\d)", description)
+                products.append({
+                    "brand": brand, "name": product_name, "description": description,
+                    "weight": penny_weight_text(description),
+                    "sizes": penny_sizes(description), "unit_prices": penny_unit_prices(description),
+                    "app_value": float(app_in_text.group(1)) if app_in_text else None,
+                    "without_app": float(without_app.group(1)) if without_app else None,
+                    "left": min(l["left"] for l in t), "right": max(l["right"] for l in t),
+                    "top": min(l["top"] for l in t), "bottom": max(l["bottom"] for l in t), "price": None, "app": None,
+                    "big_title": "name from a big title" in notes, "notes": notes})
+
+            # 6. which price belongs to which product?
+            #    round 1: the unit price decides first ("je 250 g (1 kg = 3.96)" -> the price must be 0.99), then the
+            #             distance - a Penny price stands to the RIGHT of its text or UNDER it
+            #    round 2: a product still without a price takes the nearest price nobody took (a bit further away)
+            #    the app price (teal box): the product whose text says "mit PENNY App 1.49", else the product whose
+            #             normal price is right next to the app box
+            def distance(product, price):
+                dx = max(0, price["left"] - product["right"], product["left"] - price["right"])
+                dy = max(0, price["top"] - product["bottom"], product["top"] - price["bottom"])
+                penalty = 0
+                if product["big_title"] and price["top"] < product["bottom"] - 5:
+                    return 9999                           # a big title stands ABOVE its product: the price is under it
+                if price["right"] < product["left"]:
+                    penalty = penalty + 100               # a price LEFT of the text belongs to another product
+                if price["bottom"] < product["top"] - 5:
+                    penalty = penalty + 40                # a price ABOVE the text: possible, but less likely
+                return (dx ** 2 + dy ** 2) ** 0.5 + penalty
+
+            def gap(a, b):
+                dx = max(0, a["left"] - b["right"], b["left"] - a["right"])
+                dy = max(0, a["top"] - b["bottom"], b["top"] - a["bottom"])
+                return (dx ** 2 + dy ** 2) ** 0.5
+
+            normal_prices = [price for price in prices if not price["app"]]
+            app_prices = [price for price in prices if price["app"]]
+            for round_number in [1, 2]:
+                pairs = []
+                for i, product in enumerate(products):
+                    for price in normal_prices:
+                        d = distance(product, price)
+                        fits = penny_fits(price["value"], product["sizes"], product["unit_prices"])
+                        if round_number == 1 and (d <= 220 or (fits and d <= 450)):
+                            pairs.append((0 if fits else 1, d, i, prices.index(price)))
+                        elif round_number == 2 and d <= 400 and not product["big_title"]:
+                            pairs.append((1, d, i, prices.index(price)))
+                pairs.sort()
+                for fits, d, i, j in pairs:
+                    product, price = products[i], prices[j]
+                    if price["owner"] is None and product["price"] is None:
+                        product["price"], price["owner"] = price, i
+                        if fits == 0:
+                            product["notes"].append("price found by unit price")
+                        elif round_number == 2:
+                            product["notes"].append("price further away")
+
+            app_pairs = []
+            for app in app_prices:
+                for i, product in enumerate(products):
+                    if product["app_value"] is not None and abs(product["app_value"] - app["value"]) < 0.005:
+                        rank = (0, distance(product, app))        # the text says this app price ("mit PENNY App 1.49")
+                    elif product["without_app"] is not None and app["old"] is not None and \
+                            abs(product["without_app"] - app["old"]) < 0.005 and distance(product, app) <= 300:
+                        rank = (0, distance(product, app))        # "ohne PENNY App 1.99" = the small number under the app price
+                    elif product["without_app"] is not None and product["price"] is None and distance(product, app) <= 250:
+                        rank = (1, distance(product, app))        # "ohne PENNY App ...": an offer with only an app price
+                    elif product["price"] is not None and gap(product["price"], app) <= 80:
+                        rank = (2, gap(product["price"], app))    # the app box right next to the product's price
+                    elif product["price"] is None and distance(product, app) <= 220:
+                        rank = (3, distance(product, app))
+                    else:
+                        continue
+                    app_pairs.append((rank, i, prices.index(app)))
+            app_pairs.sort()
+            for rank, i, j in app_pairs:
+                if products[i]["app"] is None and prices[j]["owner"] is None:
+                    products[i]["app"], prices[j]["owner"] = prices[j], i
+
+            # 7. "-23% Nur mit der App" + "ohne PENNY App 7.79": the big price is the app price,
+            #    the normal price is only in the text
+            for product in products:
+                if product["without_app"] is not None and product["price"] is not None and product["app"] is None:
+                    product["app"], product["price"] = product["price"], None
+                if product["price"] is None and product["app"] is not None and product["app"].get("old") is not None \
+                        and product["without_app"] is None:
+                    product["price"] = {"value": product["app"]["old"], "old": None, "uvp": None, "discount": None,
+                                        "labels": []}
+                    product["notes"].append("normal price = the small number under the app price")
+                if product["without_app"] is not None and product["price"] is None:
+                    product["price"] = {"value": product["without_app"], "old": None, "uvp": None, "discount": None,
+                                        "labels": []}
+                    product["notes"].append("normal price from 'ohne PENNY App'")
+                # "Damen-Ledergeldbörse ... je Stück 12.99" under one "ab 5.99" price: the price in the text is the
+                # product's own price (only if the text has ONE such price; more = sizes with their own prices)
+                in_text = re.findall(r"\bje [^()•]*?\b(\d+\.\d\d)\b", product["description"].split("Einzelpreis")[0])
+                if len(in_text) == 1 and product["app"] is None:
+                    value = float(in_text[0])
+                    fits = penny_fits(value, product["sizes"], product["unit_prices"]) or not product["unit_prices"]
+                    if fits and (product["price"] is None or abs(product["price"]["value"] - value) > 0.005):
+                        if product["price"] is not None:
+                            product["notes"].append("price " + penny_money(product["price"]["value"]) + " of the box was an 'ab' price")
+                        product["price"] = {"value": value, "old": None, "uvp": None, "discount": None, "labels": []}
+                        product["notes"].append("price from the text ('je ... " + in_text[0] + "')")
+                if product["app"] is None and product["app_value"] is not None:
+                    product["app"] = {"value": product["app_value"], "old": None, "discount": None, "labels": []}
+                    product["notes"].append("app price from 'mit PENNY App'")
+
+            # 8. one row per product, + one row per normal price that no product took
+            #    (verify.py may give such a price to a product whose unit price says it must be that price)
+            page_rows = []
+            for product in products:
+                if product["price"] is None and product["app"] is None and not product["sizes"] and not product["unit_prices"]:
+                    product["notes"].append("not read as an offer: no price found for this text")   # -> needs_review, details
+                page_rows.append(penny_row(page, product, product["price"], product["app"], start, end))
+                print("Page", page, "-", (product["brand"] + " " + product["name"]).strip(), "->",
+                      product["price"]["value"] if product["price"] else "NO PRICE",
+                      "(app " + str(product["app"]["value"]) + ")" if product["app"] else "")
+            unpaired = []
+            for price in prices:
+                if price["owner"] is None:
+                    unpaired.append(penny_money(price["value"]))
+                    if not price["app"]:
+                        page_rows.append(penny_row(page, None, price, None, start, end))
+            # 9. a page without any offer (an info or coupon page): ONE row with its headline and all its text
+            #    -> it is not an offer, but it goes into needs_review_<week>.csv with the text in the details column
+            if not any(r["product_name"] and "not read as an offer" not in r["structure_notes"] for r in page_rows):
+                page_rows = [r for r in page_rows if "not read as an offer" not in r["structure_notes"]]
+                info = penny_row(page, {"brand": "", "name": penny_headline(pieces), "description": penny_page_text(pieces),
+                                        "weight": "", "notes": ["not read as an offer: a page without offers (info or coupon page)"]},
+                                 None, None, start, end)
+                page_rows.append(info)
+            all_offers = all_offers + page_rows
+            page_summary.append({
+                "page": page,
+                "products": sum(1 for r in page_rows if r["product_name"] and "not read as an offer" not in r["structure_notes"]),
+                "prices": len(prices),
+                "products_without_price": sum(1 for r in page_rows if r["product_name"] and r["price_eur"] == ""
+                                              and r["app_price_eur"] == ""),
+                "unpaired_prices": " ".join(unpaired),
+                "error": "",
+            })
+
+        except Exception as error:
+            page_summary.append({"page": page, "products": 0, "prices": 0, "products_without_price": 0,
+                                 "unpaired_prices": "", "error": str(error)})
+            print("ERROR on page", page, "->", error)
+
+        page = page + 1
+
+    # 10. save all offers in one file + the page summary (used by evaluate.py)
+    if not any(offer["product_name"] and "not read as an offer" not in offer["structure_notes"] for offer in all_offers):
+        raise Exception("no Penny products found on any page - did Penny change the flyer design (fonts)?")
+    with open(output_folder + "/offers.csv", "w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.DictWriter(file, fieldnames=all_offers[0].keys())
+        writer.writeheader()
+        writer.writerows(all_offers)
+    with open(output_folder + "/page_summary.csv", "w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.DictWriter(file, fieldnames=page_summary[0].keys())
+        writer.writeheader()
+        writer.writerows(page_summary)
+    products_found = sum(1 for offer in all_offers if offer["product_name"] and "not read as an offer" not in offer["structure_notes"])
+    info_rows = sum(1 for offer in all_offers if "not read as an offer" in offer["structure_notes"])
+    print("Done!", products_found, "Penny products (+", len(all_offers) - products_found - info_rows,
+          "prices without a product, +", info_rows, "info pages / texts without a price) saved in",
+          output_folder + "/offers.csv | week:", week, "| main dates:", main_dates[0], "-", main_dates[1])
 
 
 # =====================================================================================================
@@ -1798,7 +2564,7 @@ def lidl():
 # (only when started as a program - python pipeline/structure.py - not when the tests read this file)
 # =====================================================================================================
 if __name__ == "__main__":
-    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
     for store in storage.stores():
         if store not in STORE_PARTS:
             print("\n" + store + ": structure.py has no function for this store yet - skipped")

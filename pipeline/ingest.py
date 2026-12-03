@@ -1,7 +1,9 @@
 # ingest.py (stage 1 of 8) - downloads this week's flyers, every store into its own folder
 #
 # How it works:
-#   Kaufland, Netto and Lidl -> data/flyers/<store>/<store>_2026-W47.pdf
+#   Kaufland, Netto, Lidl and Penny -> data/flyers/<store>/<store>_2026-W47.pdf
+#   Penny: put your Penny market's number into PENNY_MARKET below. To find it: open penny.de, choose your market,
+#          press F12 -> "Network", type market_ in the filter, reload the page -> the number after "market_"
 #   python pipeline/ingest.py       the week of tomorrow (on Sunday = next week); a flyer that is already there is skipped
 #   python pipeline/ingest.py 46    week 46, always downloaded again
 #   A store that fails shows up in the SUMMARY - the run goes on with the flyers you already have.
@@ -10,6 +12,8 @@
 #   - Kaufland and Lidl use the same flyer system (leaflets.schwarz) -> its data address gives the PDF link for both
 #   - the Lidl flyer name ends with a random code, so it can't be guessed -> it is looked up in Lidl's flyer list first
 #   - REWE is on hold
+#   - Penny's flyer link has a new catalog number every week (.../catalogs/1432862/4/...) -> it is looked up in
+#     your market's data on penny.de first; the PDF tells its own week ("KW 49 vom 30.11. – 5.12.2026")
 
 import os
 import re
@@ -18,6 +22,7 @@ import datetime
 import urllib.request
 import urllib.error
 import urllib.parse
+import pymupdf
 import storage
 
 # the flyer addresses of every store; {week} is filled in (46). The addresses are tried one after another.
@@ -39,6 +44,7 @@ STORES = {
         # the flyer page itself
         "https://www.lidl.de/l/prospekte/{name}/ar/0",
     ],
+    "penny": [],          # Penny: the link is looked up in your market's data, see find_penny_flyer()
 }
 # Lidl's flyer name ends with a random code ("...-de787e"), so it can not be guessed like Kaufland's week number.
 # It is looked up in Lidl's lists of all current flyers (tried one after another):
@@ -139,6 +145,78 @@ def find_lidl_name(year, week_number):
     return None
 
 
+# Penny's flyer link has a new catalog number every week: .../frontend/catalogs/1432862/4/pdf/complete.pdf
+# The number is in your Penny market's data on penny.de ("flippingBookURL" = this week, "nextWeekFlippingBookURL" = next week)
+PENNY_MARKET = ""        # your Penny market's number (how to find it: see the top of this file); empty = only PENNY_LINK
+PENNY_MARKET_DATA = "https://www.penny.de/.rest/market/markets/market_{market}"
+PENNY_PDF = "https://penny-publish.blaetterkatalog.de/frontend/catalogs/{catalog}/{version}/pdf/complete.pdf"
+PENNY_LINK = "https://penny-publish.blaetterkatalog.de/frontend/catalogs/1432862/4/pdf/complete.pdf"   # one week's link (week 49)
+
+
+def penny_pdf_week(pdf_content):
+    """the week printed on page 1 of a Penny flyer: 'KW 49 vom 30.11. – 5.12.2026' -> (2026, 49)  (None if not found)"""
+    try:
+        pdf = pymupdf.open(stream=pdf_content, filetype="pdf")
+        text = pdf[0].get_text().replace(" ", " ") if pdf.page_count > 0 else ""
+        pdf.close()
+    except Exception:
+        return None
+    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
+    if match is None:
+        return None
+    year, week_number, weekday = datetime.date(int(match.group(3)), int(match.group(2)), int(match.group(1))).isocalendar()
+    return year, week_number
+
+
+def find_penny_flyer(year, week_number):
+    """Penny: your market's data -> this week's and next week's catalog numbers -> the PDF of the week we want.
+    PENNY_LINK (one week's link) is tried last. -> the PDF (or None; then your market's data is saved in logs/)"""
+    links = []
+    content = None
+    if PENNY_MARKET:
+        url = PENNY_MARKET_DATA.format(market=PENNY_MARKET)
+        print("   looking for the flyer number in", url)
+        content = download(url)
+        if content is not None:
+            text = content.decode("utf-8", errors="ignore").replace("\\/", "/")
+            links = re.findall(r'"(?:nextWeek)?[Ff]lippingBookURL"\s*:\s*"([^"]+)"', text)
+            print("   ->", len(links), "flyer link(s) found")
+    else:
+        print("   PENNY_MARKET is empty -> only PENNY_LINK is tried (put your market's number in pipeline/ingest.py)")
+    if PENNY_LINK:
+        links.append(PENNY_LINK)
+
+    for link in links:
+        # '.../catalogs/1432862/4/...' has the number AND the version; else the number at the end ('...=1432862')
+        found = re.search(r"/catalogs/(\d+)/(\d+)", link)
+        if found:
+            catalog, versions = found.group(1), [found.group(2)]
+        else:
+            numbers = re.findall(r"\d{5,}", link)
+            if not numbers:
+                continue
+            catalog, versions = numbers[-1], [str(v) for v in range(9, 0, -1)]   # the newest version first
+        for version in versions:
+            pdf_url = PENNY_PDF.format(catalog=catalog, version=version)
+            pdf = download(pdf_url, show_errors=False)
+            if pdf is None or pdf[:4] != b"%PDF":
+                continue
+            flyer_week = penny_pdf_week(pdf)
+            if flyer_week is None or flyer_week == (year, week_number):
+                print("   found", pdf_url)
+                return pdf
+            print("   ", pdf_url, "is the flyer of week", str(flyer_week[1]), "- not week", str(week_number))
+            break
+    if content is not None:
+        os.makedirs("logs", exist_ok=True)
+        with open("logs/ingest_penny_1.txt", "wb") as file:
+            file.write(content)
+        print("   -> your market's data is saved in logs/ingest_penny_1.txt (send it to Claude)")
+    print("   -> no Penny flyer for this week (maybe not published yet). You can also download it yourself",
+          "and put it into data/flyers/penny/")
+    return None
+
+
 # 1. which week? the week of TOMORROW (a run on Sunday gets Monday's new flyers), or the number you typed
 today = datetime.date.today()
 if len(sys.argv) > 1:
@@ -166,8 +244,11 @@ for store, addresses in STORES.items():
         if name is None:
             results[store] = "FAILED"
             continue
-    week_addresses = [address.format(week=str(week_number).zfill(2), name=name) for address in addresses]
-    pdf = get_pdf(week_addresses, "ingest_" + store)
+    if store == "penny":                               # Penny: the flyer is looked up in your market's data
+        pdf = find_penny_flyer(year, week_number)
+    else:
+        week_addresses = [address.format(week=str(week_number).zfill(2), name=name) for address in addresses]
+        pdf = get_pdf(week_addresses, "ingest_" + store)
     if pdf is None:
         results[store] = "FAILED"
         continue

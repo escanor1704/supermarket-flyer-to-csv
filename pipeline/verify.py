@@ -10,6 +10,8 @@
 #   - Kaufland: banners and single letters were read as products -> sorted out as "not an offer"
 #   - Netto pages 44-47 are copies of 40-43 -> the same offer twice is removed
 #   - Lidl: a wrong old price next to a price the unit price confirms is removed instead of sending it to review
+#   - texts without a price and without a size were removed -> now every store sets them aside (needs_review, details),
+#     the same text twice (a page printed twice) is kept once
 
 import os
 import csv
@@ -85,10 +87,13 @@ def kaufland():
 
     # 2. sort out what is not an offer
     for r in rows:
-        if r["check"] == "ok":
+        if "not read as an offer" in r["problems"]:
+            r["status"] = "check"                # an info page or a text without a price -> needs_review, details
+        elif r["check"] == "ok":
             r["status"] = "ok"
         elif "no price" in r["problems"] and "no pack size" in r["problems"]:
-            r["status"] = "not an offer"         # banners like "AUF ALLE ARTIKEL", coupons, magazine ads
+            r["status"] = "check"                # no price and no size: a banner or a coupon text -> set aside, not lost
+            r["problems"] = "not read as an offer: no price found for this text"
         elif r["product_name"].strip() == "" and len(r["brand"].strip()) <= 1:
             r["status"] = "not an offer"         # single letters like A, U, S (= "AUS DEUTSCHLAND" written vertically)
         else:
@@ -164,7 +169,7 @@ def kaufland():
     #    a row WITHOUT a product name is never accepted automatically (it is usually a banner, e.g. "TROCKEN 3.99")
     accepted_with_warning = 0
     for r in rows:
-        if r["status"] != "check":
+        if r["status"] != "check" or "not read as an offer" in r["problems"]:
             continue
         blockers = [b for b in BLOCKERS if b in r["problems"]]
         if r["product_name"].strip() == "":
@@ -283,6 +288,9 @@ def netto_to_number(text):
 def netto_check(row):
     """the checks of one Netto offer -> (offer price, problems, notes)
     price / size = printed unit price, the old price is higher than the offer, the -XX% fits"""
+    reason = re.search(r"not read as an offer: ([^;]+)", row.get("structure_notes", ""))
+    if reason:                                         # an info page or a text without a price: only set aside
+        return None, ["not read as an offer: " + reason.group(1)], []
     normal = netto_to_number(row["normal_price_eur"])
     app = netto_to_number(row["app_price_eur"])
     multi = max(int(row["multi_buy"] or 1), int(row["app_multi_buy"] or 1))
@@ -364,6 +372,7 @@ def netto():
 
     # 3. final decision for every row (the checks again, after the repairs)
     seen = []                  # (name, weight, price, dates) of the offers we already have
+    seen_texts = []            # (name, text) of the info pages / texts without a price we already have
     for r in rows:
         if "could not process" in r["problems"]:
             r["status"] = "check"                             # validate.py could not read this row
@@ -372,11 +381,21 @@ def netto():
         r["offer_price_eur"] = f"{offer:.2f}" if offer is not None else ""
         r["problems"] = "; ".join(problems)
         r["notes"] = "; ".join(notes)
+        if offer is None and r["product_name"] != "" and r["weight"] == "" and r["unit_price"] == "" \
+                and "not read as an offer" not in r["problems"]:
+            r["problems"] = "not read as an offer: no price found for this text"     # no price and no size
+        if "not read as an offer" in r["problems"]:
+            r["status"] = "check"                             # an info page or a text without a price -> needs_review, details
+            if (r["product_name"], r["description"]) in seen_texts:
+                r["status"] = "not an offer"                  # the same text again (a page printed twice)
+                netto_add_note(r, "the same text is already on an earlier page")
+            else:
+                seen_texts.append((r["product_name"], r["description"]))
+            r["check"] = "please check"
+            continue
         if r["product_name"] == "":
             r["status"] = "not an offer"                      # a price box that no product took
             netto_add_note(r, "a price without a product")
-        elif offer is None and r["weight"] == "" and r["unit_price"] == "":
-            r["status"] = "not an offer"                      # no price and no size: a banner or a coupon text
         elif problems:
             r["status"] = "check"
         else:
@@ -405,9 +424,11 @@ def netto():
     print("DEEP VERIFICATION (Netto)")
     print("  ok:                        ", counts["ok"], " (" + str(confirmed) + " confirmed by the unit price)")
     print("  repaired:                  ", repaired_prices, " (price found by unit price)")
+    info = sum(1 for r in rows if r["status"] == "check" and "not read as an offer" in r["problems"])
     print("  not an offer (removed):    ", counts["not an offer"], " -> " + folder + "/not_offers.csv",
-          "(banners, prices without a product, repeats)")
-    print("  still needs review:        ", counts["check"], " -> " + folder + "/needs_review.csv")
+          "(prices without a product, repeats)")
+    print("  still needs review:        ", counts["check"], " -> " + folder + "/needs_review.csv",
+          "(" + str(info) + " of them info pages / texts without a price)")
     print("Done!", counts["ok"], "good offers saved in", folder + "/offers_verified.csv (these go into the final file)")
 
 
@@ -511,6 +532,9 @@ def lidl_check(row):
     (the price everybody pays) and the big price is the Lidl Plus price.
     When the unit price CONFIRMS the offer price, an old price / discount that does not fit came from a neighbour:
     it is removed (written in the notes) instead of sending the offer to review."""
+    reason = re.search(r"not read as an offer: ([^;]+)", row["structure_notes"])
+    if reason:                                             # an info page or a text without a price: only set aside
+        return None, None, None, ["not read as an offer: " + reason.group(1)], []
     normal = lidl_to_number(row["normal_price_eur"])
     app = lidl_to_number(row["lidl_plus_price_eur"])
     if normal is not None:                                 # the old price and -XX% of the price box (normal box first)
@@ -621,6 +645,7 @@ def lidl():
 
     # 3. final decision for every row (the checks again, after the repairs)
     seen = []                  # (brand, name, weight, price, dates) of the offers we already have
+    seen_texts = []            # (name, text) of the info pages / texts without a price we already have
     for r in rows:
         if "could not process" in r["problems"]:
             r["status"] = "check"                             # validate.py could not read this row
@@ -632,11 +657,21 @@ def lidl():
         r["discount_pct"] = str(int(discount)) if discount is not None else ""
         r["problems"] = "; ".join(problems)
         r["notes"] = "; ".join(notes)
+        if offer is None and r["product_name"] != "" and r["weight"] == "" and not lidl_unit_prices_of(r["description"]) \
+                and "not read as an offer" not in r["problems"]:
+            r["problems"] = "not read as an offer: no price found for this text"     # no price and no size
+        if "not read as an offer" in r["problems"]:
+            r["status"] = "check"                             # an info page or a text without a price -> needs_review, details
+            if (r["product_name"], r["description"]) in seen_texts:
+                r["status"] = "not an offer"                  # the same text again
+                lidl_add_note(r, "the same text is already on an earlier page")
+            else:
+                seen_texts.append((r["product_name"], r["description"]))
+            r["check"] = "please check"
+            continue
         if r["product_name"] == "":
             r["status"] = "not an offer"                      # a price box that no product took
             lidl_add_note(r, "a price without a product")
-        elif offer is None and r["weight"] == "" and not lidl_unit_prices_of(r["description"]):
-            r["status"] = "not an offer"                      # no price and no size: a headline or a coupon text
         elif any(word in r["problems"] for word in ["no price", "not match", "not higher"]):
             r["status"] = "check"
         else:
@@ -667,14 +702,222 @@ def lidl():
     for r in rows:
         if r["status"] == "check":
             for problem in r["problems"].split("; "):
+                if "not read as an offer" in problem:
+                    problem = "not read as an offer (info page / text without a price)"
                 reasons[problem] = reasons.get(problem, 0) + 1
     print("DEEP VERIFICATION (Lidl)")
     print("  ok:                        ", counts["ok"], " (" + str(confirmed) + " confirmed by the unit price,",
           with_brand, "with a brand)")
     print("  repaired:                  ", repaired_prices, " (price found by unit price)")
     print("  not an offer (removed):    ", counts["not an offer"], " -> " + folder + "/not_offers.csv",
-          "(headlines, prices without a product, repeats)")
+          "(prices without a product, repeats)")
     print("  still needs review:        ", counts["check"], " -> " + folder + "/needs_review.csv", "| why:", reasons)
+    print("Done!", counts["ok"], "good offers saved in", folder + "/offers_verified.csv (these go into the final file)")
+
+
+# =====================================================================================================
+# PENNY - Penny's own repairs (nothing from the other parts):
+#   a wrong or missing price: the unit price says what it must be -> a fitting price from the same page is swapped in
+#   (only a price nobody took, or the price of a product whose own check failed)
+#   the same offer twice (two flavours with the same name, size and price) -> one row
+# =====================================================================================================
+PENNY_NUMBER = r"\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:,\d+)?"          # "1.000" (= 1000, German thousands), "500", "0,75"
+PENNY_UNIT = r"(kg|g|ml|cl|l|Liter|Stück|St\.|m|Meter|WL|Blatt|Rollen)(?![A-Za-zäöüß])"
+PENNY_UNIT_PRICE = r"\((\d+(?:,\d+)?)\s?(kg|g|l|ml|m|Stück|St\.|WL|Blatt)\s?=\s?(\d+\.\d\d)\)"   # "(1 kg = 3.96)"
+
+
+def penny_to_number(text):
+    """'1.49' -> 1.49 ,  '' -> None"""
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def penny_amount(text):
+    """'1.000' -> 1000 (German thousands) ,  '0,75' -> 0.75 ,  '500' -> 500"""
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        return float(text.replace(".", ""))
+    return float(text.replace(",", "."))
+
+
+def penny_sizes(text):
+    """every size in a description -> [(0.25, 'kg'), (1.5, 'l'), ...]   (the unit prices themselves are left out)"""
+    text = re.sub(PENNY_UNIT_PRICE, " ", text)
+    result = []
+    for count, amount, unit in re.findall(r"(?:(\d+)\s?x\s?)?(" + PENNY_NUMBER + r")\s?-?\s?" + PENNY_UNIT, text):
+        total = penny_amount(amount) * (int(count) if count else 1)
+        if unit == "g":
+            result.append((total / 1000, "kg"))
+        elif unit == "ml":
+            result.append((total / 1000, "l"))
+        elif unit == "cl":
+            result.append((total / 100, "l"))
+        elif unit in ["l", "Liter"]:
+            result.append((total, "l"))
+        elif unit in ["Stück", "St."]:
+            result.append((total, "Stück"))
+        else:
+            result.append((total, unit))
+    return result
+
+
+def penny_unit_prices(text):
+    """'(1 kg = 3.96)' -> [(1.0, 'kg', 3.96)] ,  '(100 g = 0.89)' -> [(0.1, 'kg', 0.89)]"""
+    result = []
+    for amount, unit, value in re.findall(PENNY_UNIT_PRICE, text):
+        base = float(amount.replace(",", "."))
+        if unit == "g":
+            base, unit = base / 1000, "kg"
+        elif unit == "ml":
+            base, unit = base / 1000, "l"
+        elif unit == "St.":
+            unit = "Stück"
+        result.append((base, unit, float(value)))
+    return result
+
+
+def penny_fits(price, sizes, unit_prices):
+    """True if price / size = a printed unit price, for ANY size and ANY unit price (1% or 1 cent for rounding)"""
+    if price is None:
+        return False
+    for base, base_unit, unit_price in unit_prices:
+        for size, size_unit in sizes:
+            if size_unit == base_unit and size > 0:
+                if abs(price / size * base - unit_price) <= max(unit_price * 0.01, 0.01):
+                    return True
+    return False
+
+
+def penny_check(row):
+    """the checks of one Penny offer -> (offer price, problems, notes)   (the same checks as validate.py)"""
+    reason = re.search(r"not read as an offer: ([^;]+)", row["structure_notes"])
+    if reason:                                         # an info page or a text without a price: only set aside
+        return None, ["not read as an offer: " + reason.group(1)], []
+    offer = penny_to_number(row["price_eur"])
+    app = penny_to_number(row["app_price_eur"])
+    old = penny_to_number(row["old_price_eur"])
+    discount = penny_to_number(row["discount_pct"])
+    if offer is None and app is not None:              # only an app price: that one is checked
+        offer = app
+    sizes = penny_sizes(row["description"])
+    unit_prices = penny_unit_prices(row["description"])
+    problems = []
+    notes = [note for note in row["notes"].split("; ") if note]
+    if offer is None:
+        problems.append("no price")
+    if unit_prices and offer is not None:
+        if not penny_fits(offer, sizes, unit_prices) and not (app is not None and penny_fits(app, sizes, unit_prices)):
+            problems.append("price and unit price do not match")
+    if old is not None and offer is not None:
+        if old <= offer:
+            problems.append("old price is not higher than offer price")
+        elif discount is not None:
+            percent = (1 - offer / old) * 100
+            if min(abs(int(percent) - discount), abs(round(percent) - discount)) > 1:
+                problems.append("discount does not match prices")
+    if "Treuepunkte" in row["labels"].split(", "):
+        problems.append("price only with Treuepunkte (loyalty points)")
+    if "name from a big title" in row["structure_notes"]:
+        problems.append("name from a big title: the price could not be checked")
+    return offer, problems, notes
+
+
+def penny_add_note(row, text):
+    row["verify_note"] = (row["verify_note"] + "; " + text).strip("; ")
+
+
+PENNY_PRICE_BOX = ["price_eur", "old_price_eur", "uvp_eur", "discount_pct"]   # what moves in a swap
+
+
+def penny():
+    """Penny: data/review/penny/offers_checked.csv -> offers_verified.csv, needs_review.csv, not_offers.csv"""
+    folder = "data/review/penny"
+    input_file = folder + "/offers_checked.csv"
+
+    # 1. read all checked offers
+    with open(input_file, encoding="utf-8-sig") as file:
+        rows = list(csv.DictReader(file))
+    if len(rows) == 0:
+        print("No offers in", input_file, "- nothing to verify.")
+        return
+    columns = list(rows[0].keys()) + ["verify_note"]
+    for r in rows:
+        r["verify_note"] = ""
+
+    # 2. wrong or missing price: the printed unit price tells us what the price MUST be
+    #    e.g. (3.96 / kg) and 250 g -> the price must be 0.99 -> look for a 0.99 price on the same page
+    #    (only a price nobody took, or the price of a product whose own check failed, may be taken)
+    repaired_prices = 0
+    for r in rows:
+        if r["product_name"] == "" or "could not process" in r["problems"] or r["app_price_eur"] != "":
+            continue
+        offer, problems, notes = penny_check(r)
+        if "price and unit price do not match" not in problems and "no price" not in problems:
+            continue
+        sizes, unit_prices = penny_sizes(r["description"]), penny_unit_prices(r["description"])
+        for other in rows:
+            if other is r or other["page"] != r["page"] or other["price_eur"] == "":
+                continue
+            if other["product_name"] != "":
+                other_offer, other_problems, other_notes = penny_check(other)
+                if not other_problems:
+                    continue                                  # the other product's own price fits: never take it
+            if penny_fits(penny_to_number(other["price_eur"]), sizes, unit_prices):
+                for key in PENNY_PRICE_BOX:                   # swap the whole price (price, old price, UVP, -XX%)
+                    r[key], other[key] = other[key], r[key]
+                giver = other["product_name"] or "a price without a product"
+                penny_add_note(r, "price " + r["price_eur"] + " taken from '" + giver + "' (confirmed by unit price)")
+                repaired_prices = repaired_prices + 1
+                break
+
+    # 3. final decision for every row (the checks again, after the repairs)
+    seen = []                  # (name, weight, price, dates) of the offers we already have
+    for r in rows:
+        if "could not process" in r["problems"]:
+            r["status"] = "check"                             # validate.py could not read this row
+            continue
+        offer, problems, notes = penny_check(r)
+        r["offer_price_eur"] = f"{offer:.2f}" if offer is not None else ""
+        r["problems"] = "; ".join(problems)
+        if "not read as an offer" in r["problems"]:
+            r["status"] = "check"                             # an info page or a text without a price -> needs_review, details
+        elif r["product_name"] == "":
+            r["status"] = "not an offer"                      # a price that no product took
+            penny_add_note(r, "a price without a product")
+        elif offer is None and r["weight"] == "" and not penny_unit_prices(r["description"]):
+            r["status"] = "not an offer"                      # no price and no size: a headline or a coupon text
+        elif problems:
+            r["status"] = "check"
+        else:
+            r["status"] = "ok"
+        key = ((r["brand"] + " " + r["product_name"]).strip(), r["weight"], r["offer_price_eur"], r["valid_from"], r["valid_to"])
+        if r["status"] != "not an offer" and "not read as an offer" not in r["problems"]:
+            if key in seen:
+                r["status"] = "not an offer"                  # e.g. "Lækkergården" salted and unsalted: same name, size, price
+                penny_add_note(r, "the same offer is already in the list")
+            else:
+                seen.append(key)
+        r["check"] = "ok" if r["status"] == "ok" else "please check"
+
+    # 4. save the three files
+    groups = {"offers_verified.csv": "ok", "needs_review.csv": "check", "not_offers.csv": "not an offer"}
+    counts = {}
+    for file_name, status in groups.items():
+        selected = [r for r in rows if r["status"] == status]
+        counts[status] = len(selected)
+        with open(folder + "/" + file_name, "w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(selected)
+
+    confirmed = sum(1 for r in rows if r["status"] == "ok" and "unit price fits" in r["notes"])
+    print("DEEP VERIFICATION (Penny)")
+    print("  ok:                        ", counts["ok"], " (" + str(confirmed) + " confirmed by the unit price)")
+    print("  repaired:                  ", repaired_prices, " (price found by unit price)")
+    print("  not an offer (removed):    ", counts["not an offer"], " -> " + folder + "/not_offers.csv",
+          "(prices without a product, repeats)")
+    print("  still needs review:        ", counts["check"], " -> " + folder + "/needs_review.csv")
     print("Done!", counts["ok"], "good offers saved in", folder + "/offers_verified.csv (these go into the final file)")
 
 
@@ -683,7 +926,7 @@ def lidl():
 # (only when started as a program - python pipeline/verify.py - not when the tests read this file)
 # =====================================================================================================
 if __name__ == "__main__":
-    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl}
+    STORE_PARTS = {"kaufland": kaufland, "netto": netto, "lidl": lidl, "penny": penny}
     for store in storage.stores():
         if store not in STORE_PARTS:
             print("\n" + store + ": verify.py has no function for this store yet - skipped")
