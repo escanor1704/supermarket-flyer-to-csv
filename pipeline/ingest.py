@@ -14,6 +14,8 @@
 #   - REWE is on hold
 #   - Penny's flyer link has a new catalog number every week (.../catalogs/1432862/4/...) -> it is looked up in
 #     your market's data on penny.de first; the PDF tells its own week ("KW 49 vom 30.11. – 5.12.2026")
+#   - PENNY_MARKET was empty, so only the fixed week-49 link was tried -> week 50 failed;
+#     now the market number is set, so the flyer link is looked up fresh every week
 
 import os
 import re
@@ -147,10 +149,10 @@ def find_lidl_name(year, week_number):
 
 # Penny's flyer link has a new catalog number every week: .../frontend/catalogs/1432862/4/pdf/complete.pdf
 # The number is in your Penny market's data on penny.de ("flippingBookURL" = this week, "nextWeekFlippingBookURL" = next week)
-PENNY_MARKET = ""        # your Penny market's number (how to find it: see the top of this file); empty = only PENNY_LINK
+PENNY_MARKET = "4030335"  # Penny Am Neustaedter Bahnhof, Luebecker Str. 130 D, 39124 Magdeburg
 PENNY_MARKET_DATA = "https://www.penny.de/.rest/market/markets/market_{market}"
 PENNY_PDF = "https://penny-publish.blaetterkatalog.de/frontend/catalogs/{catalog}/{version}/pdf/complete.pdf"
-PENNY_LINK = "https://penny-publish.blaetterkatalog.de/frontend/catalogs/1432862/4/pdf/complete.pdf"   # one week's link (week 49)
+PENNY_LINK = ""           # a fixed link of one week, only for trying an old week by hand (empty = not used)
 
 
 def penny_pdf_week(pdf_content):
