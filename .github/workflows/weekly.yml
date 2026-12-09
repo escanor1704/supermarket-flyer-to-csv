@@ -1,7 +1,8 @@
 # weekly.yml - the weekly flyer pipeline on GitHub's computers (my PC can be off)
 #
 # How it works:   Build -> Test -> Deliver   (3 boxes on the run page, each on its own fresh computer)
-#   when:     every Sunday 06:07 Berlin time, or the "Run workflow" button
+#   where:    the pipeline is in the folder flyers_to_csv/ - every command below runs inside it
+#   when:     every Monday 07:00 Berlin time, or the "Run workflow" button
 #             (in the button you can type a week number, e.g. 46, to make an older week - only while its flyers are online)
 #   Build     get the code, install the packages
 #   Test      the quick tests - one fails = stop, nothing is stored
@@ -18,6 +19,8 @@
 #   - Lidl came later, but GitHub only makes next week -> the week field in "Run workflow" makes an older week again
 #   - the two lines that remove spaces from the keys were taken out -> W48 and W49 failed with "SignatureDoesNotMatch"
 #     and their files were lost -> the lines are back, and the weekly files are now kept on the run page too
+#   - the project got a second part (data_analysis/) -> the flyer pipeline moved into flyers_to_csv/,
+#     so every command runs there (defaults below) and the paths of the 14-day files start with flyers_to_csv/
 
 name: Weekly flyer pipeline
 
@@ -28,7 +31,7 @@ on:
   workflow_dispatch:                  # adds the "Run workflow" button
     inputs:
       week:
-        description: "Week number to make again, e.g. 46 (leave empty = next week, like on Sunday)"
+        description: "Week number to make again, e.g. 46 (leave empty = the week of tomorrow, like on Monday)"
         required: false
         default: ""
   push:
@@ -40,6 +43,10 @@ permissions:
 concurrency:
   group: weekly-flyer-pipeline        # never two runs at the same time
   cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: flyers_to_csv  # every "run:" command below runs inside this folder
 
 jobs:
   # ---------------- BOX 1: BUILD ----------------
@@ -56,6 +63,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          cache-dependency-path: flyers_to_csv/requirements.txt
 
       - name: Install the packages
         run: python -m pip install -r requirements.txt "pytest>=9,<10"
@@ -75,6 +83,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          cache-dependency-path: flyers_to_csv/requirements.txt
 
       - name: Install the packages
         run: python -m pip install -r requirements.txt "pytest>=9,<10"
@@ -109,16 +118,17 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          cache-dependency-path: flyers_to_csv/requirements.txt
 
       - name: Install the packages
         run: python -m pip install -r requirements.txt "pytest>=9,<10"
 
-      - name: Make the offers (next week, or the week typed in "Run workflow")
+      - name: Make the offers (this week, or the week typed in "Run workflow")
         env:
           WEEK_NUMBER: ${{ inputs.week }}
         run: |
           if [ -z "$WEEK_NUMBER" ]; then
-            python run.py                                 # normal: download next week's flyers and make them
+            python run.py                                 # normal: download this week's flyers and make them
           elif [[ "$WEEK_NUMBER" =~ ^[0-9]{1,2}$ ]]; then
             python pipeline/ingest.py "$WEEK_NUMBER" || echo "not every store could be downloaded - going on with the ones that worked"
             python run.py preprocess                      # make only that week (the normal download is skipped)
@@ -157,9 +167,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: logs-and-offers
-          path: |
-            logs/
-            data/output/offers_*-W*.csv
-            data/review/needs_review_*-W*.csv
+          path: |                    # these paths start at the top of the project, so with flyers_to_csv/
+            flyers_to_csv/logs/
+            flyers_to_csv/data/output/offers_*-W*.csv
+            flyers_to_csv/data/review/needs_review_*-W*.csv
           retention-days: 14
           if-no-files-found: ignore
