@@ -31,9 +31,9 @@ import storage
 STORES = {
     "kaufland": [
         # the data address behind the flyer page (Kaufland's flyer system, the same one Lidl uses)
-        "https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier=DE_de_KDZ1_3000_D{week}&region_id=0&region_code=0",
-        # the flyer page itself (your region: 3000)
-        "https://leaflets.kaufland.com/de-DE/DE_de_KDZ1_3000_D{week}/ar/3000",
+        "https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier=DE_de_KDZ1_4410_D{week}&region_id=0&region_code=0",
+        # the flyer page itself (Magdeburg edition 4410 = the same flyer for all 4 Kaufland stores in Magdeburg)
+        "https://leaflets.kaufland.com/de-DE/DE_de_KDZ1_4410_D{week}/ar/4410",
     ],
     "netto": [
         # the flyer page (your store: 5217)

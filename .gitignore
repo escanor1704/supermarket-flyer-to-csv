@@ -6,3 +6,10 @@ __pycache__/
 data/
 logs/
 .venv-docling/
+
+# my personal files, not for GitHub
+plan.md
+work.txt
+
+# keys for the data_analysis part (later) - never on GitHub
+.env
