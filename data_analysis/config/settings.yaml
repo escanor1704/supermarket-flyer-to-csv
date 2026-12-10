@@ -1,0 +1,6 @@
+# Settings for data_analysis. Nothing secret here - the key goes in .env
+backblaze:
+  bucket: rohith-flyer-offers
+  endpoint: https://s3.us-east-005.backblazeb2.com
+  region: us-east-005
+  folders: [weekly, review]   # the folders the flyer pipeline fills every Monday
