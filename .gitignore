@@ -10,6 +10,7 @@ logs/
 # my personal files, not for GitHub
 plan.md
 work.txt
+data_analysis/note.txt
 
-# keys for the data_analysis part (later) - never on GitHub
+# keys for the data_analysis part
 .env

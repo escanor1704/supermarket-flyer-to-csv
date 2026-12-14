@@ -1,0 +1,79 @@
+# groups.yaml - the words that decide the product group (step 4: transform)
+# A word in the product name that ENDS with one of these words gets that group:
+#   "Butterkekse" ends with "kekse" -> sweets,  "Kräuterbutter" ends with "butter" -> dairy & eggs
+# The longest ending wins ("reis" before "eis"). Write words in small letters; add new ones at the end.
+
+sweets: >
+  macarons lindor kitkat smarties merci choco cheesecake brownie tiramisu nougat nugat-creme panettone
+  kränze gebäckmischung trüffel cake wafer pastillen schokolade schoko pralinen praline riegel keks
+  kekse cookies gebäck gebäckspezialitäten gebäckkugeln lebkuchen lebkuchenherzen printen spekulatius
+  dominosteine stollen marzipan konfekt fruchtgummi fruchtgummis gummibärchen lakritz lakritze bonbons
+  lollies kaugummi weihnachtsmann nikolaus zimtsterne mozartkugeln küsschen rocher toffifee
+  weinbrandbohnen eis speiseeis stieleis pudding dessert kuchen torte torten muffin muffins donut
+  donuts eclairs waffeln waffel-schnitten plätzchen plätzchenteig baklava biscoff
+chips & snacks: >
+  nuts kerne chips crisps flips nüsse erdnüsse cashewkerne walnusskerne haselnusskerne mandeln
+  pistazien walnüsse studentenfutter salzstangen cracker popcorn nachos tortillas snacks snack sticks
+fruit & vegetables: >
+  sauerkraut spargelspitzen äpfel apfel birnen bananen orangen clementinen mandarinen
+  zitronen limetten trauben kiwi kiwis beeren himbeeren heidelbeeren erdbeeren ananas mango papaya
+  passionsfrucht kaki grapefruit pflaumen avocado avocados granatapfel feigen datteln früchte obst
+  tomaten gurken gurke paprika möhren karotten zwiebeln kartoffeln salat kohl spinat broccoli brokkoli
+  champignons pilze lauch zucchini kürbis knoblauch ingwer maronen pastinaken wurzeln bohnen
+  zuckerschoten peperoni bete gemüse
+dairy & eggs: >
+  käsescheiben käseplatte käsespezialitäten burrata padano reggiano cremefine milk haferdrink milch
+  joghurt naturjoghurt fruchtjoghurt almighurt cocogurt joghurtdrink quark skyr kefir buttermilch
+  sahne schmand schlagcreme butter käse cheddar gouda mozzarella camembert brie feta parmesan
+  emmentaler manchego appenzeller raclette frischkäsezubereitung eier eiklar actimel margarine
+  streichfett
+meat & fish: >
+  prosciutto carpaccio bresaola beef chicken bacon rohschinken-würfel dorade steinbutt hummer
+  kaninchen brust sülze haxe lachsfilet-portionen wurstspezialitäten wurstspezialität fleisch
+  schnitzel filet filets steak steaks braten gulasch keule keulen nacken kotelett hähnchen
+  geschnetzeltes schenkel wings nuggets pute ente gans rind schwein wurst würstchen wiener knacker
+  salami schinken serrano aufschnitt speck speckmantel kabanos kabanossi pastete frikadellen lachs
+  lachsfiletseite fisch fischstäbchen filegro matjes heilbutt makrelen garnelen forelle hering
+  thunfisch surimi-sticks
+bread & bakery: >
+  brot brötchen toast baguette croissant croissants brezel brezen berliner zopf apfeltasche schnecke
+  käseschnecke bürli krüstchen ciabatta bagels
+other food: >
+  tortelloni ravioli ravioloni noodles terrine essig salz antipasti flocken porridge klossteig taschki
+  sandwich pasta nudeln spaghetti gnocchi teigwaren teigware reis mehl zucker öl kokosfett sauce soße
+  ketchup senf mayonnaise salatcreme pesto suppe eintopf fond brühe mehlschwitze sossenbinder
+  fertiggericht fertiggerichte pizza piccolinis kroketten pommes püree knödel klösse kloßteig müsli
+  cerealien cornflakes honig konfitüre marmelade brotaufstrich aufstrich gewürz gewürze würzmischung
+  fix oliven balsamico burger falafel köttbullar fleischersatzprodukt tomatenprodukt kartoffelprodukt
+  trinkmahlzeit kuchenglasur back-oblaten sirup fondue
+alcohol: >
+  lager trollinger lemberger wein weine rotwein weißwein qualitätswein glühwein sekt prosecco
+  champagner crémant schaumwein bier biere pils pilsener pilsner radler mixery cider whisky whiskey
+  rum gin vodka wodka tequila sambuca likör liköre liqueur aperitivo aperitif brandy cognac grappa
+  korn schnaps anisspirituose bitter riesling chardonnay merlot primitivo tempranillo mixgetränk
+  trocken halbtrocken feinherb lieblich brut doc docg igt aoc kabinett
+coffee & tea: >
+  caffè nescafé matcha kaffee coffee kaffee-drink espresso cappuccino crema kaffeepads kaffeebohnen
+  kapseln tee tea kakao
+water: >
+  aqua wasser water
+juice: >
+  saft säfte nektar fruchtsaftgetränk smoothie capri-sun
+soft drinks: >
+  spezi cola pepsi limonade schwap erfrischungsgetränk erfrischungsgetränke eistee fanta sprite
+  schorle punsch getränk getränkepulver
+energy drinks: >
+  energy
+non-food: >
+  streu farbrolle parfum kerze koffer maschine fritteuse helfer springform fichte duschgel dusche
+  shampoo spülung haarpflege deo deospray anti-transpirant zahnpasta zahncreme mundspülung handcreme
+  hautcreme haftcreme seife badekristalle waschmittel weichspüler wäscheparfüm textilerfrischer
+  reiniger spülmittel spüler entkalker wc-produkte nachfüller tabs küchentücher toilettenpapier
+  taschentücher slipeinlagen einlagen windeln futter hundenahrung katzennahrung tiernahrung hundesnack
+  halsband pyjama socken slips boxer retroboxer hose jeans jacke pullover shirt hausschuhe schuhe
+  stiefel mütze schal handschuhe unterwäsche bettwäsche bettwäsche-set kopfkissen decke handtuch
+  matratze topperauflage wärmflasche weihnachtsstern amaryllis alpenveilchen christrose tanne orchidee
+  rosen weihnachtskugeln christbaumkugeln figur plüschfigur lichterkette kerzen deko übertopf pfanne
+  topf backform geschirr-set besteck-set spielset puzzle geschenkset geschenk-set inklusivleistungen
+  gutschein lampe leuchte akku akkus batterien staubsauger gerät heißluftfritteuse toaster
+  wasserkocher kühlschrank heizlüfter mülleimer folie wandfarbe organizer

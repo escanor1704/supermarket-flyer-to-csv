@@ -16,6 +16,10 @@
 #     your market's data on penny.de first; the PDF tells its own week ("KW 49 vom 30.11. – 5.12.2026")
 #   - PENNY_MARKET was empty, so only the fixed week-49 link was tried -> week 50 failed;
 #     now the market number is set, so the flyer link is looked up fresh every week
+#   - week 51: Kaufland's flyer got a name with a random code (prospekt-13-12-2026-19-12-2026-e8f93e) and the old
+#     address DE_de_KDZ1_4410_D51 said "no data" -> the PDF link is looked up in Kaufland's list for store 4410 first
+#   - week 51: Lidl's list for all of Germany (region 0) had no flyer of this week any more -> the list of the
+#     Magdeburg region (19) is asked first
 
 import os
 import re
@@ -51,9 +55,13 @@ STORES = {
 # Lidl's flyer name ends with a random code ("...-de787e"), so it can not be guessed like Kaufland's week number.
 # It is looked up in Lidl's lists of all current flyers (tried one after another):
 LIDL_LISTS = [
-    "https://endpoints.leaflets.schwarz/v4/overview/?region_id=0&client_locale=lidl/de-DE",   # the data list behind the page below
+    "https://endpoints.leaflets.schwarz/v4/overview/?region_id=19&client_locale=lidl/de-DE",  # Magdeburg (region 19)
+    "https://endpoints.leaflets.schwarz/v4/overview/?region_id=0&client_locale=lidl/de-DE",   # all of Germany (worked until week 50)
     "https://www.lidl.de/c/online-prospekte/s10005610",                                       # Lidl's "Online-Prospekte" page
 ]
+# Kaufland's flyer name has a random code since week 51 ("prospekt-13-12-2026-19-12-2026-e8f93e"), so it can not be
+# guessed any more. Kaufland's list of the flyers of your store (4410 = Magdeburg) has the PDF links:
+KAUFLAND_LIST = "https://endpoints.leaflets.schwarz/v4/overview/?region_id=4410&client_locale=kaufland/de-DE"
 BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
 
 
@@ -114,6 +122,38 @@ def get_pdf(addresses, log_name):
     if answers:
         print("   -> no PDF found; the answers are saved in logs/" + log_name + "_*.txt (send them to Claude)")
     return None
+
+
+def find_kaufland_link(year, week_number):
+    """look up this week's Kaufland PDF in Kaufland's flyer list of your store
+    '.../Prospekt-13-12-2026-19-12-2026-00.pdf' -> its LAST day (19.12.2026) must be in the week we want
+    (the last day, because Kaufland's flyer can start on the Sunday before the week) -> the PDF link (or None)"""
+    print("   looking for the flyer in", KAUFLAND_LIST)
+    content = download(KAUFLAND_LIST)
+    if content is None:
+        return None
+    found = []
+    for link in find_pdf_links(content, KAUFLAND_LIST):
+        match = re.search(r"/(Prospekt|Kaufland)-\d\d-\d\d-\d{4}-(\d\d)-(\d\d)-(\d{4})-\d+\.pdf", link)
+        if match is None:
+            continue                                   # other flyers ("Entdecke tolle Geschenkideen", ...)
+        try:
+            last_day = datetime.date(int(match.group(4)), int(match.group(3)), int(match.group(2)))
+        except ValueError:                             # not a real date -> ignore it
+            continue
+        last_year, last_week, last_weekday = last_day.isocalendar()
+        if last_year == year and last_week == week_number:
+            found.append((match.group(1) != "Prospekt", link))    # the normal "Prospekt" before a special one
+    if not found:
+        os.makedirs("logs", exist_ok=True)
+        with open("logs/ingest_kaufland_list_1.txt", "wb") as file:
+            file.write(content)
+        print("   -> no Kaufland flyer for this week in the list (maybe not published yet)")
+        print("   -> the list is saved in logs/ingest_kaufland_list_1.txt (send it to Claude)")
+        return None
+    link = sorted(found)[0][1]
+    print("   -> found:", link)
+    return link
 
 
 def find_lidl_name(year, week_number):
@@ -250,6 +290,10 @@ for store, addresses in STORES.items():
         pdf = find_penny_flyer(year, week_number)
     else:
         week_addresses = [address.format(week=str(week_number).zfill(2), name=name) for address in addresses]
+        if store == "kaufland":                        # Kaufland: the PDF link from the flyer list first, the old addresses after
+            link = find_kaufland_link(year, week_number)
+            if link:
+                week_addresses.insert(0, link)
         pdf = get_pdf(week_addresses, "ingest_" + store)
     if pdf is None:
         results[store] = "FAILED"

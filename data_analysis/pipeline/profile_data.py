@@ -14,7 +14,12 @@
 #   8. repeated rows: how many, in which week and store, examples
 #
 # Tried and tuned:
-#   - (nothing yet)
+#   - 2026-12-10: the first version showed columns, price, dates, rows per week and store, and the number
+#     of repeated rows -> added "Things to check" first, the files and their columns, missing values
+#     per store, every week (empty weeks show 0), price per store with the cheapest offers,
+#     start days far from their week, and repeated rows per week and store with examples
+#   - 2026-12-10: the 44 offers that start more than a week early are Lidl wine and spirits offers
+#     (W49: 18, W50: 26) that run 2 weeks from the Sunday before - real, not errors
 
 import re
 from datetime import date, timedelta

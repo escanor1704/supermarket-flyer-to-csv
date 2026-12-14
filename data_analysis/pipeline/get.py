@@ -10,7 +10,8 @@
 #      the downloaded files themselves stay untouched
 #
 # Tried and tuned:
-#   - (nothing yet)
+#   - 2026-12-10: W46 + W47 in Backblaze still had the old column name kaufland_card_xtra
+#     -> read_one() renames it to app_or_card_price in the joined table; the downloaded files stay untouched
 
 import os
 
