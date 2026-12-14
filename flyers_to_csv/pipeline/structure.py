@@ -26,6 +26,8 @@
 #   - Penny info and coupon pages were left out completely -> each one is a row now (headline + all its text), set aside for you
 #   - the same for Kaufland, Netto and Lidl: an info page -> one row, a text without a price -> its own row (both set aside);
 #     Netto's checkout pages and Kaufland's "Tiefstpreis" page hold real offers the rules miss -> now their text is kept
+#   - Kaufland week 51: the Christmas flyer printed its New Year date (29.12.) most often -> all Kaufland offers
+#     went to W53 -> now only the dates inside the week we make count (from the Sunday before)
 
 import os
 import csv
@@ -496,6 +498,12 @@ def kaufland():
                 offer_days.append(datetime.date(int(y or year), month, day))
             except ValueError:
                 pass                               # not a real date, e.g. "DONNERSTAG, 44.44." (a placeholder)
+    # only the dates of the week we make (from the Sunday before): a Christmas flyer also has New Year pages ("DIENSTAG, 29.12.")
+    week = storage.current_week()                          # "2026-W51"
+    monday = datetime.date.fromisocalendar(int(week[:4]), int(week[-2:]), 1)
+    in_week = [day for day in offer_days if monday - datetime.timedelta(days=1) <= day <= monday + datetime.timedelta(days=6)]
+    if in_week:
+        offer_days = in_week
     valid_from, valid_to = "", ""
     if offer_days:
         start = max(offer_days, key=offer_days.count)      # the date written most often
