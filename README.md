@@ -1,45 +1,91 @@
 # Supermarket Flyer to CSV
 
-A simple data pipeline that turns weekly supermarket flyers into CSV files.
+![Weekly run](https://github.com/escanor1704/supermarket-flyer-to-csv/actions/workflows/weekly.yml/badge.svg)
 
-Every week supermarkets publish their offers as a PDF flyer. My pipeline downloads these flyers, reads the
-products and prices, and saves them as one CSV file per week, so I can analyse them later.
+**An end-to-end data project:** an automated pipeline that turns the weekly PDF flyers of four German
+supermarkets into clean data every Monday, and an analysis that checks whether the flyer deals are real.
 
-Right now it works for **Kaufland**, **Netto**, **Lidl** and **Penny**.
+- **Automated:** every Monday GitHub Actions downloads the flyers of Kaufland, Lidl, Netto and Penny (Magdeburg),
+  extracts about 1,600-1,800 offers, tests them and stores one CSV file in the cloud. No manual step.
+- **Data:** 7,571 offers so far (November-December 2026), growing every week.
+- **Analysis:** 6 questions, answered like with like (the same product in the same store, or in two stores in
+  the same week).
 
-## Project layout
+```mermaid
+flowchart LR
+    A["Store websites<br/>Kaufland, Lidl, Netto, Penny"] -->|"PDF flyers"| B["flyers_to_csv<br/>reads every product and price<br/>every Monday"]
+    B -->|"one CSV per week"| C[("Backblaze B2")]
+    C --> D["data_analysis<br/>cleans, groups, compares"]
+    D --> E["Answers to<br/>the 6 questions"]
+```
 
-- `flyers_to_csv/` - the pipeline: flyers in, one CSV file per week out
-- `data_analysis/` - coming next: analysing the weekly CSV files
+## Results at a glance
 
-## How it works
+As of 24 Dec 2026: 4 weeks (W49-W52, 6,792 offers), one of them the short Christmas week, so this is a first look.
 
-I use PyMuPDF to read the text of the flyer. Each piece of text has a font, size and colour, and each store uses
-them in its own way (for example, the price is the big text inside the red box). That's how the pipeline knows
-what is a product name, a weight or a price.
+| Question | Answer |
+|---|---|
+| Do "limited" deals come back? | Often: in W52, 20 % of the offers were also on offer the week before (Kaufland 37 %). Deals that come back have the same price 83 % of the time. |
+| Does a deal mark (old price, -%, AKTION) mean a lower price? | Mostly: for the same product, 72 % were cheaper with the mark (usually 20 %), 25 % had the same price (32 products). |
+| Are end-of-week deals (Thu-Sat) cheaper? | Usually not: for the same product, 62 % had the same price, 15 % were cheaper, 24 % dearer (34 products). |
+| Which deals need the app or card? | 8 % of the offers have an extra app price, Penny the most (15 %). |
+| Same product, same week, 2 stores: same price? | 38 % of 94 pairs have the same price; otherwise they are usually 12 % (0.20 €) apart. |
+| Which store is cheapest? | No store is cheapest every week. Netto is most often the dearer one. |
 
-I also tried Docling (an open-source AI tool for reading documents), but its results were not as accurate as
-PyMuPDF, so I stayed with PyMuPDF.
+## What this project shows
 
-Then every price is checked: price ÷ weight should match the unit price printed on the flyer. Offers that don't
-match are set aside so I can check them myself.
+| Skill | Where |
+|---|---|
+| **Data extraction from PDFs** | PyMuPDF reads text plus font, size, colour and position; each store has its own rules. I also tested Docling and Tesseract OCR: both were far less accurate. |
+| **Data quality** | Every price is checked against the unit price printed on the flyer. Offers that fail a check are set aside (usually 1-3 % a week), not guessed. |
+| **Automation (CI/CD)** | GitHub Actions every Monday: build → tests → run → test the new files → upload. |
+| **Cloud storage** | Backblaze B2 (S3 API). Keys live only in GitHub Secrets and a local `.env`, never in the code. |
+| **Cleaning and feature engineering** | pandas: brand, pack size, price per kg / l, and 15 product groups from over 1,300 keywords. No row is ever deleted; problems are noted in a column. |
+| **Analysis** | Every step is tried in a notebook first, then becomes one Python file: get → profile → clean → transform → EDA → analyse (validate in progress). |
+| **Testing** | pytest in both parts; the weekly run stops if a test fails. |
+
+## How I made sure the answers are right
+
+- **Like with like.** My first look compared the typical price of whole groups and said end-of-week deals are
+  cheaper in 8 of 11 groups. Comparing the *same product* showed they mostly cost the same: the groups were
+  mixing cheap and dear products.
+- **A validation step.** It found a week with wrong dates (Kaufland W51, left out of the date question) and
+  6 pack sizes read wrongly ("355 l" of beer); none of those changes an answer.
+- **Honest limits.** 4 weeks so far, flyer prices only, one city. Every result says what it is based on.
+
+## Tech stack
+
+Python · pandas · PyMuPDF · PyYAML · pytest · Jupyter · GitHub Actions · Backblaze B2 (S3) · boto3
 
 ## Run it
 
 ```bash
 cd flyers_to_csv
 pip install -r requirements.txt
-python run.py
+python run.py            # new weeks -> flyers_to_csv/data/output/offers_<week>.csv
 ```
 
-The result is saved in `flyers_to_csv/data/output/`, one file per week (for example `offers_2026-W47.csv`).
-Weeks that are already done are skipped.
+```bash
+cd data_analysis
+pip install -r requirements.txt
+cp .env.example .env     # then put a read-only Backblaze key into .env
+python run.py            # all steps -> data_analysis/data/reports/
+```
 
-## Automation
+## Project layout
 
-GitHub Actions runs the pipeline every Monday morning: it builds, tests, and then stores the new CSV file in
-Backblaze B2.
+- `flyers_to_csv/` - flyers in, one CSV file per week out ([architecture.md](architecture.md) has the full picture)
+- `data_analysis/` - the analysis ([questions.md](data_analysis/questions.md) has the questions and their limits)
+- `.github/workflows/weekly.yml` - the Monday run
 
-## Next
+## Status and next
 
-Adding more stores.
+- Done: the weekly pipeline and analysis steps 1-6. In progress: step 7, validate.
+- Next: a dashboard, the write-up, saving the printed old price and the app price, more stores.
+- Why no REWE or EDEKA? Their flyer links change every week for each store, and their websites block automatic
+  downloads, so my robot gets the door shut in its face.
+
+## Got an idea?
+Complaints, ideas, or proof that my code thinks pork neck is a Riesling?
+darkspider088@gmail.com(address sounds like a supervillan). Replies may be slow while I compare cucumber prices
+across six supermarkets.
