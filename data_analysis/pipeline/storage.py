@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent  # the data_analysis folder
 DATA = ROOT / "data"
 RAW = DATA / "raw"          # step 1: untouched copies of the Backblaze files
 CLEAN = DATA / "clean"      # step 3: the tidy table with the right types
+TRANSFORMED = DATA / "transformed"  # step 4: + brand, size, group, period
 REPORTS = DATA / "reports"  # step 2+: reports for you to read
 
 

@@ -20,6 +20,8 @@
 #     start days far from their week, and repeated rows per week and store with examples
 #   - 2026-12-10: the 44 offers that start more than a week early are Lidl wine and spirits offers
 #     (W49: 18, W50: 26) that run 2 weeks from the Sunday before - real, not errors
+#   - 2026-12-21: the price as a number is kept in its own list ("price"), not as an extra column,
+#     so the table stays exactly as read and no column has to be removed again (same report as before)
 
 import re
 from datetime import date, timedelta
@@ -117,8 +119,8 @@ def missing_per_store(df):
     return lines
 
 
-def offer_line(r):
-    return f"- {r.store} {r.week}: {r.brand} {r.product_name} ({r.product_weight}) - {r.price:.2f}"
+def offer_line(r, price):
+    return f"- {r.store} {r.week}: {r.brand} {r.product_name} ({r.product_weight}) - {price:.2f}"
 
 
 def main():
@@ -144,14 +146,14 @@ def main():
         if gaps:
             check.append(f"{store} has no rows in " + ", ".join(gaps))
 
-    # 6. price
-    df["price"] = pd.to_numeric(df["price_eur"], errors="coerce")
-    not_number = df["price"].isna().sum()
+    # 6. price (as a number in its own list - the table itself stays text, exactly as read)
+    price = pd.to_numeric(df["price_eur"], errors="coerce")
+    not_number = price.isna().sum()
     if not_number:
         check.append(f"{not_number} prices are not a number")
-    per_store_price = df.groupby("store")["price"].agg(["min", "median", "max"]).round(2)
-    cheapest = df.nsmallest(5, "price")
-    dearest = df.nlargest(5, "price")
+    per_store_price = price.groupby(df["store"]).agg(["min", "median", "max"]).round(2)
+    cheapest = price.nsmallest(5)                           # the 5 smallest prices and their row numbers
+    dearest = price.nlargest(5)
 
     # 7. dates
     start = pd.to_datetime(df["offer_start_date"], errors="coerce")
@@ -167,7 +169,7 @@ def main():
                      "(can be real, e.g. offers that run 2 weeks - see Dates)")
 
     # 8. repeated rows (all columns the same)
-    repeated = df[df.drop(columns="price").duplicated()]
+    repeated = df[df.duplicated()]
     if len(repeated):
         where = ", ".join(f"{s} {w}: {n}" for (w, s), n in repeated.groupby(["week", "store"]).size().items())
         check.append(f"{len(repeated)} repeated rows ({where})")
@@ -175,7 +177,7 @@ def main():
     report = [
         "# Profile of the offers data",
         "",
-        f"{len(df)} rows, {len(df.columns) - 1} columns, weeks {weeks[0]} to {weeks[-1]} ({len(weeks)} weeks)",
+        f"{len(df)} rows, {len(df.columns)} columns, weeks {weeks[0]} to {weeks[-1]} ({len(weeks)} weeks)",
         "",
         "## Things to check",
         *([f"- {c}" for c in check] or ["- nothing found"]),
@@ -184,10 +186,10 @@ def main():
         *files,
         "",
         "## Columns",
-        *column_table(df.drop(columns="price")),
+        *column_table(df),
         "",
         "## Missing values per store",
-        *missing_per_store(df.drop(columns="price")),
+        *missing_per_store(df),
         "",
         "## Rows per week and store (0 = no data that week)",
         "```",
@@ -195,18 +197,18 @@ def main():
         "```",
         "",
         "## Price (EUR)",
-        f"all stores: smallest {df['price'].min():.2f} | middle (median) {df['price'].median():.2f} "
-        f"| biggest {df['price'].max():.2f}",
+        f"all stores: smallest {price.min():.2f} | middle (median) {price.median():.2f} "
+        f"| biggest {price.max():.2f}",
         "",
         "```",
         per_store_price.to_string(),
         "```",
         "",
         "Cheapest offers:",
-        *[offer_line(r) for r in cheapest.itertuples()],
+        *[offer_line(df.loc[i], p) for i, p in cheapest.items()],
         "",
         "Most expensive offers:",
-        *[offer_line(r) for r in dearest.itertuples()],
+        *[offer_line(df.loc[i], p) for i, p in dearest.items()],
         "",
         "## Dates",
         f"first start day {start.min().date()} | last end day {end.max().date()} | "

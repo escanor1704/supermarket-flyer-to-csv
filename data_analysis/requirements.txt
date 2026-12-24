@@ -2,3 +2,4 @@ pandas
 pyyaml
 boto3
 python-dotenv
+pytest              # only for tests/test_quick.py
