@@ -89,3 +89,12 @@ python run.py            # all steps -> data_analysis/data/reports/
 Complaints, ideas, or proof that my code thinks pork neck is a Riesling?
 darkspider088@gmail.com(address sounds like a supervillan). Replies may be slow while I compare cucumber prices
 across six supermarkets.
+
+## Why I built this
+I wanted to learn how a data pipeline really works, from start to end, with live data instead of a ready-made
+practice dataset. Supermarket flyers change every week, so they are a good real-world source: the pipeline has
+to download new data, read it, check it, store it and analyse it, every week on its own.
+
+The flyers are the weekly offers that Kaufland, Lidl, Netto and Penny publish on their own websites. This is a
+learning project only: it is not commercial, it is not connected to any of these stores, and the prices are what
+my pipeline read from the flyers, so they can contain reading errors.
