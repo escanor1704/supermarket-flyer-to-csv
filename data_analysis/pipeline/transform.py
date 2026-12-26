@@ -283,7 +283,7 @@ def main():
         "",
         "## 3. Group - how it was decided (group_source)", *[f"- {line}" for line in how_lines],
         "",
-        "## 3. Group - offers per group", *[f"- {line}" for line in group_lines],
+        "## 4. Offers per group", *[f"- {line}" for line in group_lines],
     ]
     (REPORTS / "transform.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report[2:]))

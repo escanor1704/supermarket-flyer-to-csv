@@ -4,7 +4,7 @@
 #   python run.py 2    -> start at step 2 (no download, uses the files already in data/raw)
 import sys
 
-from pipeline import analyse, clean, eda, get, profile_data, transform
+from pipeline import analyse, clean, eda, get, profile_data, transform, validate
 STEPS = [
     (1, "get", get.main),
     (2, "profile", profile_data.main),
@@ -12,6 +12,7 @@ STEPS = [
     (4, "transform", transform.main),
     (5, "eda", eda.main),
     (6, "analyse", analyse.main),
+    (7, "validate", validate.main),
     # the next steps are added here one by one
 ]
 

@@ -26,6 +26,8 @@
 #     pandas reads " | " as a pattern ("space or space") and splits at every space
 #   - 2026-12-23: the first report was too long (141 lines, tables with 7 columns, 10 lines of Q5 pairs)
 #     -> 1-3 short answer lines per question, small tables, the Q5 pairs over 50 % apart only counted
+#   - 2026-12-26: the Q3 deal rule and the Q6 same-kind prices are now own functions (deal_days, same_kind_prices),
+#     so validate.py (step 7) checks exactly the rules used here
 
 import pandas as pd
 
@@ -119,6 +121,33 @@ def results(verdict, change, words):
     return ", ".join(parts)
 
 
+def deal_days(fair):
+    """the kind of deal of every offer and whether its store-week is normal:
+    'week-long' = Monday-Saturday, 'end of week' = starts Thursday-Saturday and lasts 1-3 days, else 'other days';
+    normal = most offers of that store-week run Monday-Saturday. Also returns the days most offers run per store-week."""
+    days = fair["offer_start_date"].dt.day_name().str[:3] + "–" + fair["offer_end_date"].dt.day_name().str[:3]
+    length = (fair["offer_end_date"] - fair["offer_start_date"]).dt.days
+    deal = pd.Series("other days", index=fair.index)
+    deal[(days == "Mon–Sat") & (length == 5)] = "week-long"
+    deal[days.isin(["Thu–Sat", "Fri–Sat", "Sat–Sat", "Fri–Fri"]) & (length <= 2)] = "end of week"
+    usual = days.groupby([fair["store"], fair["week"]]).agg(lambda d: d.value_counts().index[0])     # the days most offers run
+    normal = pd.Series(pd.MultiIndex.from_arrays([fair["store"], fair["week"]]).isin(usual.index[usual == "Mon–Sat"]),
+                       index=fair.index)
+    return deal, normal, usual
+
+
+def same_kind_prices(offers, stores):
+    """each store's cheapest price per kg / l / piece for the same kind of food in the same week
+    (week + group + main word + Bio or not + unit): one row per kind, one column per store, empty = not on offer"""
+    countable = offers["unit"].isin(["kg", "l"]) | ((offers["unit"] == "piece") & (offers["group"] != "non-food"))
+    food = (~offers["group"].isin(["non-food", "to be defined"]) & countable
+            & offers["noun"].notna() & offers["price_per_unit"].notna())
+    bio = offers["product_name"].str.contains(r"(?i)\bbio\b|\bbio-", na=False)
+    what = (offers["noun"] + bio.map({True: " (bio)", False: ""})).rename("what")             # "butter", "eier (bio)"
+    best = offers[food].groupby(["week", "group", what[food], "unit", "store"])["price_per_unit"].min().unstack()
+    return best.reindex(columns=stores)
+
+
 # ---------- the 6 questions ----------
 def q1_returning_deals(fair, product, fair_weeks, this_week, stores):
     by_week = fair.groupby([product, fair["week"]]).agg(price=("price_eur", "min"), app=("app_or_card_price", "max"))
@@ -167,14 +196,7 @@ def q2_deal_label(fair, product, stores):
 
 
 def q3_best_time(fair, product, this_week, stores):
-    days = fair["offer_start_date"].dt.day_name().str[:3] + "–" + fair["offer_end_date"].dt.day_name().str[:3]
-    length = (fair["offer_end_date"] - fair["offer_start_date"]).dt.days
-    deal = pd.Series("other days", index=fair.index)
-    deal[(days == "Mon–Sat") & (length == 5)] = "week-long"
-    deal[days.isin(["Thu–Sat", "Fri–Sat", "Sat–Sat", "Fri–Fri"]) & (length <= 2)] = "end of week"
-    usual = days.groupby([fair["store"], fair["week"]]).agg(lambda d: d.value_counts().index[0])     # the days most offers run
-    normal = pd.Series(pd.MultiIndex.from_arrays([fair["store"], fair["week"]]).isin(usual.index[usual == "Mon–Sat"]),
-                       index=fair.index)
+    deal, normal, usual = deal_days(fair)
 
     use = normal & ~fair["app_or_card_price"]
     change, verdict = two_sides(fair[use], product[use], deal[use], "week-long", "end of week")
@@ -260,13 +282,7 @@ def q6_cheapest_store(offers, pairs, this_week, stores):
     cheaper, dearer = (diff < 0).groupby(store).sum(), (diff > 0).groupby(store).sum()
 
     # b) the same kind of food: each store's cheapest price per kg / l / piece, the cheapest store = 100
-    countable = offers["unit"].isin(["kg", "l"]) | ((offers["unit"] == "piece") & (offers["group"] != "non-food"))
-    food = (~offers["group"].isin(["non-food", "to be defined"]) & countable
-            & offers["noun"].notna() & offers["price_per_unit"].notna())
-    bio = offers["product_name"].str.contains(r"(?i)\bbio\b|\bbio-", na=False)
-    what = (offers["noun"] + bio.map({True: " (bio)", False: ""})).rename("what")             # "butter", "eier (bio)"
-    best = offers[food].groupby(["week", "group", what[food], "unit", "store"])["price_per_unit"].min().unstack()
-    best = best.reindex(columns=stores)
+    best = same_kind_prices(offers, stores)
     keep = (best.notna().sum(axis=1) >= 2) & (best.max(axis=1) / best.min(axis=1) <= 3)     # in 2+ stores, not over 3x apart
     index = best[keep].div(best[keep].min(axis=1), axis=0) * 100
     kinds, lowest = index.notna().sum(), (index == 100).sum()

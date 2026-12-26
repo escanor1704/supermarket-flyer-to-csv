@@ -6,7 +6,7 @@
 
 import pandas as pd
 
-from pipeline import clean, transform
+from pipeline import clean, transform, validate
 
 
 def groups_of(rows, price=1.99):
@@ -97,3 +97,11 @@ def test_wrong_groups_found_in_eda():
                  "Disney Einkaufstasche Dessert": "non-food"}
     machine = "Kaffeevollautomat Serenity Milk EA402HE0"                    # sold per piece, 22.99 €: not milk
     assert groups_of([(None, machine, "Stück")], price=22.99) == {machine: "non-food"}
+
+
+
+def test_validate_likely_range():
+    low, high = validate.likely_range(23, 32)                     # Q2: 23 of 32 labels meant a lower price
+    assert round(low, 2) == 0.55 and round(high, 2) == 0.84
+    assert validate.against_half(23, 32, more=True)[1]            # surely more than half
+    assert not validate.against_half(24, 47, more=True)[1]        # Netto dearer in 24 of 47 pairs: not sure yet

@@ -11,8 +11,8 @@ weekly flyers - are the deals real, when is the best time to shop, and which sto
 | # | Question | Columns used | Needs first |
 |---|---|---|---|
 | Q1 | Returning deals: do "limited" flyer deals come back? How often does the same product (same name, brand and size) return in a later week, and at the same, a lower or a higher price? | store, week, brand, product_name, product_weight, price_eur, offer_start_date, offer_end_date | - (more weeks make it stronger) |
-| Q2 | Deal mark: does a deal mark (old price, -%, AKTION, app price) mean a lower price? Compare the price per kg / l of offers with and without a deal mark in the same group. | offer_applied, group, unit, price_per_unit | step 4; later the details file (printed old price) |
-| Q3 | Best time to shop: are the end-of-week deals (Thursday-Saturday) cheaper than the week-long ones (Monday-Saturday), and which stores use them most? | offer_start_date, offer_end_date, group, unit, price_per_unit | - |
+| Q2 | Deal mark: does a deal mark (old price, -%, AKTION, app price) mean a lower price? | offer_applied, store, brand, product_name, amount, unit, price_eur, group, price_per_unit | step 4; later the details file (printed old price) |
+| Q3 | Best time to shop: are the end-of-week deals (Thursday-Saturday) cheaper than the week-long ones (Monday-Saturday), and which stores use them most? | offer_start_date, offer_end_date, store, brand, product_name, amount, unit, price_eur, group, price_per_unit | step 4 |
 | Q4 | App lock: which products are only cheaper with the app or card, and do some stores lock more of them? | app_or_card_price, group, store | step 4: group |
 | Q5 | Same product, different price: when 2 or more stores sell the same branded product in the same size in the same week, is the price the same, and how big is the gap? | brand, product_name, amount, unit, group, price_eur | step 4: brand, size, group |
 | Q6 | Cheapest store: which of the 4 stores is the cheapest place to shop from its flyer - for everyday food (price per kg) and for the same branded product (Q5)? | group, unit, price_per_unit, price_eur | Q5 |
@@ -25,9 +25,15 @@ weekly flyers - are the deals real, when is the best time to shop, and which sto
 - Flyer prices only: the flyer shows the deals, not every price on the shelf.
   "Cheapest" (Q6) means cheapest in the flyer.
 - Discounts (Q2): the printed old price and -% are only known from the week the details file
-  is added (old flyer PDFs are not kept). Until then Q2 compares prices per kg / l.
-- Same product (Q5, Q6): only food and drinks with the same brand, the same size (g / ml),
-  the same group and a shared word in the name count as "the same product".
+  is added (old flyer PDFs are not kept). Until then Q2 compares the price of the same product
+  with and without a mark.
+- App prices (Q4): the saved price is the price WITHOUT the app. The app price itself is not
+  saved yet, so Q4 can count the app offers but cannot say how much the app saves.
+- Same product (Q5, Q6): the same brand, the same size, the same group and the same main word
+  in the name (e.g. "Mineralwasser") count as "the same product". Own brands (Lidl MILBONA,
+  Kaufland K-CLASSIC) are sold in one chain only, so they never match.
+- Same kind of food (Q6): the same main word in the same group (butter, clementines), any brand,
+  compared per kg / l / piece. This is rough: "Gold" can be Jacobs Gold or Nescafé Gold.
 - One store per chain in one city: results describe these 4 stores, not all of Germany.
 - Groups come from keywords and are not checked by hand; random checks found about
   1-2 % of offers in the wrong group.
@@ -37,8 +43,9 @@ weekly flyers - are the deals real, when is the best time to shop, and which sto
 
 ## Groups (step 4, no hand labelling)
 Found by keywords (the last part of the word first) + clues from size and brand (config/groups.yaml).
-- Food: meat & fish, dairy & eggs, fruit & vegetables, bread & bakery, sweets, chips & snacks, other food
-- Drinks: alcohol, energy drinks, water, juice, soft drinks, coffee & tea, other drinks
+- Food: meat & fish, dairy & eggs, fruit & vegetables, bread & bakery, sweets, chips & snacks,
+  coffee & tea (sold dry, in g), other food
+- Drinks: alcohol, energy drinks, water, juice, soft drinks, other drinks
 - Non-food: one group for now (to split later: household & cleaning, personal care, clothing & shoes,
   home & decoration, electronics & appliances, tools/DIY/garden, toys/books/leisure, plants & flowers, pet supplies)
 - to be defined: no word and no clue - the offer stays, it is never removed

@@ -24,6 +24,9 @@
 #     is answered as it is asked in questions.md (e.g. Q2: is the price per kg lower WITH a mark?)
 #   - 2026-12-22: the report was too long to read (324 lines) -> one table per question, short limits;
 #     the group checks (prices per group, group_source) stay in the notebook (cells 4 and 5)
+#   - 2026-12-26: Q4 said "need the app or card", but the saved price IS the price without the app (found in step 6):
+#     an app offer has an extra, lower app price that is not saved -> "also have a lower app or card price"
+#   - 2026-12-26: Q2 no longer says HOW to compare (step 5 compares groups, step 6 the same product)
 
 import re
 
@@ -35,8 +38,7 @@ from pipeline.transform import DRINKS, read_transformed
 QUESTIONS = {   # the same words as in questions.md
     "Q1": "Returning deals: do \"limited\" flyer deals come back? How often does the same product (same name, brand "
           "and size) return in a later week, and at the same, a lower or a higher price?",
-    "Q2": "Deal mark: does a deal mark (old price, -%, AKTION, app price) mean a lower price? Compare the price per "
-          "kg / l of offers with and without a deal mark in the same group.",
+    "Q2": "Deal mark: does a deal mark (old price, -%, AKTION, app price) mean a lower price?",
     "Q3": "Best time to shop: are the end-of-week deals (Thursday-Saturday) cheaper than the week-long ones "
           "(Monday-Saturday), and which stores use them most?",
     "Q4": "App lock: which products are only cheaper with the app or card, and do some stores lock more of them?",
@@ -227,11 +229,13 @@ def q4_app_lock(fair):
                  + groups["size"].astype(str) + ")")
     table.loc["all offers"] = [f"{app.mean():.0%} ({app.sum()} of {len(app)})",
                                *app.groupby(fair["store"]).mean().reindex(by_store.columns).map(percent)]
-    answers = [f"{app.mean():.0%} of all offers need the app or card: " + per_store(app.groupby(fair["store"]).mean()) + ".",
-               "Locked most often: " + ", ".join(f"{g} {x:.0%}" for g, x in groups["mean"].head(3).items())
+    answers = [f"{app.mean():.0%} of all offers also have a lower app or card price: "
+               + per_store(app.groupby(fair["store"]).mean()) + ".",
+               "Most often on " + ", ".join(f"{g} {x:.0%}" for g, x in groups["mean"].head(3).items())
                + f"; non-food only {app[fair['group'] == 'non-food'].mean():.0%}."]
-    limits = ["No column holds the price WITHOUT the app, so we see how often, not how much more others pay."]
-    return section("Q4", answers, "Share of offers that need the app or card (food and drink groups with 50+ offers)",
+    limits = ["The saved price is the price without the app; the app price itself is not saved yet, "
+              "so we see how often, not how much the app saves."]
+    return section("Q4", answers, "Share of offers with an app or card price (food and drink groups with 50+ offers)",
                    table, limits)
 
 
