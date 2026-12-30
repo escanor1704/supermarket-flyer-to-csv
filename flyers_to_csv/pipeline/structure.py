@@ -28,6 +28,10 @@
 #     Netto's checkout pages and Kaufland's "Tiefstpreis" page hold real offers the rules miss -> now their text is kept
 #   - Kaufland week 51: the Christmas flyer printed its New Year date (29.12.) most often -> all Kaufland offers
 #     went to W53 -> now only the dates inside the week we make count (from the Sunday before)
+#   - Kaufland W51 + W53: all offers got one date range (W51 17.-19.12., W53 only 29.12.): the date written most often
+#     was a Thursday (7 x, as often as Monday 14.12.) or a Tuesday (29.12. 22 x, Monday 28.12. 5 x), and "SAMSTAG, 02.01."
+#     got the year 2026 -> the start day is now the earliest "AB MO. 14.12." printed at the top of a page, and every
+#     date gets the year closest to the week (02.01. in the week of 28.12.2026 = 02.01.2027)
 
 import os
 import csv
@@ -133,6 +137,19 @@ def kaufland_page_text(pieces):
         if text and text not in texts:
             texts.append(text)
     return " | ".join(texts)
+
+
+def kaufland_flyer_date(day, month, year, monday):
+    """a date printed in the flyer -> a real date. Without a printed year: the year closest to the week we make
+    (2, 1, '', Monday 28.12.2026) -> 2027-01-02 ; (14, 11, '2026', ...) -> 2026-11-14 ; (44, 44, ...) -> None"""
+    years = [int(year)] if year else [monday.year - 1, monday.year, monday.year + 1]
+    found = []
+    for y in years:
+        try:
+            found.append(datetime.date(y, month, day))
+        except ValueError:
+            pass                               # not a real date, e.g. "DONNERSTAG, 44.44." (a placeholder)
+    return min(found, key=lambda d: abs((d - monday).days)) if found else None
 
 
 def kaufland_headline(pieces):
@@ -481,32 +498,31 @@ def kaufland():
         page = page + 1
 
     # 10. dates of the flyer
-    #     Kaufland writes them after a weekday: "MONTAG, 09.11." on many pages, once with the year "SAMSTAG, 14.11.2026"
-    #     from = the weekday date written MOST OFTEN (the start of the offers)
+    #     Kaufland writes them after a weekday: "MONTAG, 09.11." on many pages, once with the year "SAMSTAG, 14.11.2026",
+    #     and the start day of a page at its top: "AB MO. 14.12." (46 pages) or "AB DO. 17.12." (19 pages)
+    #     from = the EARLIEST start day printed at the top of a page in the week we make (no such day: the weekday
+    #            date written most often, as before)
     #     to   = the latest weekday date in the 7 days after it
+    #     each year comes from the week we make: "SAMSTAG, 02.01." in the week of Monday 28.12.2026 is 02.01.2027
     #     other dates ("Treueaktion vom 12.11.2026 bis 10.02.2027", "19.12.2026") are not used
-    year = ""
-    for day, month, y in weekday_dates:
-        if y and year == "":
-            year = y                               # the year from "SAMSTAG, 14.11.2026"
-    if year == "" and dates:
-        year = dates[0][6:10]                      # or from any full date in the flyer
-    offer_days = []
-    if year:
-        for day, month, y in weekday_dates:
-            try:
-                offer_days.append(datetime.date(int(y or year), month, day))
-            except ValueError:
-                pass                               # not a real date, e.g. "DONNERSTAG, 44.44." (a placeholder)
     # only the dates of the week we make (from the Sunday before): a Christmas flyer also has New Year pages ("DIENSTAG, 29.12.")
     week = storage.current_week()                          # "2026-W51"
     monday = datetime.date.fromisocalendar(int(week[:4]), int(week[-2:]), 1)
-    in_week = [day for day in offer_days if monday - datetime.timedelta(days=1) <= day <= monday + datetime.timedelta(days=6)]
+    first_day, last_day = monday - datetime.timedelta(days=1), monday + datetime.timedelta(days=6)
+
+    offer_days = [kaufland_flyer_date(day, month, y, monday) for day, month, y in weekday_dates]
+    offer_days = [day for day in offer_days if day is not None]
+    in_week = [day for day in offer_days if first_day <= day <= last_day]
     if in_week:
         offer_days = in_week
+    top_days = [kaufland_flyer_date(day, month, "", monday) for day, month, size in page_starts.values()]
+    top_days = [day for day in top_days if day is not None and first_day <= day <= last_day]
     valid_from, valid_to = "", ""
     if offer_days:
-        start = max(offer_days, key=offer_days.count)      # the date written most often
+        if top_days:
+            start = min(top_days)                          # "AB MO. 14.12." at the top of the first pages
+        else:
+            start = max(offer_days, key=offer_days.count)  # the date written most often
         end = start
         for day in offer_days:
             if 0 <= (day - start).days <= 7 and day > end:

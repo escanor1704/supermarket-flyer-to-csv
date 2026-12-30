@@ -63,7 +63,7 @@ def kaufland_plan():
 
     # 1. a flyer without a week in its name (you put it there yourself) -> give it its week
     for name in sorted(os.listdir(folder)):
-        if name.lower().endswith(".pdf") and storage.week_of(name) is None:
+        if name.lower().endswith(".pdf") and storage.week_of(name) is None and not storage.is_extra_flyer(name):
             pdf = pymupdf.open(folder + "/" + name)
             week = kaufland_flyer_week(pdf)
             pdf.close()                                # close it, so Windows lets us rename it
@@ -164,7 +164,7 @@ def netto_plan():
 
     # 1. a flyer without a week in its name (you put it there yourself) -> give it its week
     for name in sorted(os.listdir(folder)):
-        if name.lower().endswith(".pdf") and storage.week_of(name) is None:
+        if name.lower().endswith(".pdf") and storage.week_of(name) is None and not storage.is_extra_flyer(name):
             pdf = pymupdf.open(folder + "/" + name)
             week = netto_flyer_week(pdf)
             pdf.close()                                # close it, so Windows lets us rename it
@@ -237,7 +237,7 @@ def lidl_plan():
 
     # 1. a flyer without a week in its name (you put it there yourself) -> give it its week
     for name in sorted(os.listdir(folder)):
-        if name.lower().endswith(".pdf") and storage.week_of(name) is None:
+        if name.lower().endswith(".pdf") and storage.week_of(name) is None and not storage.is_extra_flyer(name):
             pdf = pymupdf.open(folder + "/" + name)
             week = lidl_flyer_week(pdf)
             pdf.close()                                # close it, so Windows lets us rename it
@@ -327,7 +327,7 @@ def penny_plan():
 
     # 1. a flyer without a week in its name (you put it there yourself, e.g. PENNY-HZ-KW49-15A-11-60.pdf) -> its week
     for name in sorted(os.listdir(folder)):
-        if name.lower().endswith(".pdf") and storage.week_of(name) is None:
+        if name.lower().endswith(".pdf") and storage.week_of(name) is None and not storage.is_extra_flyer(name):
             pdf = pymupdf.open(folder + "/" + name)
             week = penny_flyer_week(pdf)
             pdf.close()                                # close it, so Windows lets us rename it

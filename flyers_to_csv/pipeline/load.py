@@ -9,6 +9,10 @@
 #   - every store wrote the weight differently ("0,75 Liter", "200-g-Packg.", "2x100 g") -> one style: 0.75 l, 200 g, 2 x 100 g
 #   - the 10th column was only for Kaufland (kaufland_card_xtra) -> app_or_card_price: Kaufland Card, Netto app, Lidl Plus, PENNY App
 #   - one big file with all weeks, plus a detailed file -> one simple file per week
+#   - Kaufland CORONA "6 x 0,355-l-Fl." became "6 x 355 l" (W50-W53, 5 offers): number_text() read the 0.355 that
+#     verify.py worked out as the German thousands "0.355" -> numbers the code worked out now go through float_text()
+#   - Netto "Trockenbackhefe für 6 x 500 g Mehl" / "Backpulver für 10 x 500 g Mehl": the size is the flour it is for,
+#     not what is in the packet -> UNKNOWN (no size printed)
 
 import os
 import csv
@@ -78,6 +82,15 @@ def number_text(value):
     return str(round(number, 3))
 
 
+def float_text(value):
+    """a number the code worked out (a dot = the decimal point): '0.355' -> '0.355' ,  '500.0' -> '500' ,  '7.92' -> '7.92'
+    (number_text() is for the flyer's own text, where '1.000' means a thousand)"""
+    number = float(value)
+    if number == int(number):
+        return str(int(number))
+    return str(round(number, 3))
+
+
 def kaufland_size_text(text):
     """the text after "je" -> the size in the style of the final file:
     '150-g-Becher' -> '150 g'     'Ka. 24 x 0,33-l-Fl.' -> '24 x 0.33 l'     '150 - 175-g-Packg.' -> '150-175 g'
@@ -114,14 +127,14 @@ def kaufland_weight(row):
     # a crate or multipack that verify.py repaired: "multipack 24 x 0.33 l"
     match = re.search(r"multipack (\d+) x ([\d.]+) (\w+)", row.get("verify_note", ""))
     if match:
-        return match.group(1) + " x " + number_text(match.group(2)) + " " + match.group(3)
+        return match.group(1) + " x " + float_text(match.group(2)) + " " + match.group(3)
     # another size that verify.py found to fit the unit price: "28-g-Rollen bzw. 90-g-Packg." -> "90 g"
     if "fits the unit price" in row.get("verify_note", "") and row["pack_size"]:
-        return number_text(row["pack_size"]) + " " + unit
+        return float_text(row["pack_size"]) + " " + unit
     # everything else: the size written after "je" on the flyer
     weight = kaufland_size_text(row["weight"])
     if weight == "UNKNOWN" and row["pack_size"]:
-        weight = number_text(row["pack_size"]) + " " + unit
+        weight = float_text(row["pack_size"]) + " " + unit
     return weight
 
 
@@ -191,6 +204,14 @@ def netto_weight(text):
     return "UNKNOWN"
 
 
+def netto_product_weight(r):
+    """the size of one verified Netto row: '0,75 Liter' -> '0.75 l'
+    Trockenbackhefe '6 x 500 g' with the description 'für 6 x 500 g Mehl' -> 'UNKNOWN' (the flour it is for, not its weight)"""
+    if re.search(r"\bfür\b[^()]*\bMehl\b", r.get("description", ""), re.IGNORECASE):
+        return "UNKNOWN"
+    return netto_weight(r["weight"])
+
+
 def netto(r):
     labels = r["labels"].split(", ")
     multi_buy = int(r["multi_buy"] or 1)
@@ -211,7 +232,7 @@ def netto(r):
         "offer_end_date": r["valid_to"],
         "brand": "UNKNOWN",                 # Netto prints the brand inside the name: the name stays as printed
         "product_name": r["product_name"],
-        "product_weight": netto_weight(r["weight"]),        # the same style as Kaufland
+        "product_weight": netto_product_weight(r),          # the same style as Kaufland
         "price_eur": price_text(r["offer_price_eur"]),
         "offer_applied": offer_applied,
         "app_or_card_price": app_or_card_price,
