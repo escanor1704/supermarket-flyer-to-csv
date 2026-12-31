@@ -7,7 +7,7 @@
 #   1. brand   (testing_transform.ipynb): one spelling per brand, a missing brand is looked up in the product name
 #   2. size    (testing_clean.ipynb): amount + unit (kg, l, piece ...), size_source, price_per_unit
 #   3. group   (testing_groups.ipynb + config/groups.yaml): 14 product groups + "other drinks" + "to be defined",
-#              and group_source (how the group was decided)
+#              and group_source (how the group was decided); config/groups_by_hand.yaml wins over every rule
 #   4. check: rows in = rows out, else the run stops
 #
 # Tried and tuned:
@@ -36,6 +36,17 @@
 #     (empty brand table) -> the brand part now simply learns nothing in that case
 #   - 2026-12-21: tested on W52 (unseen): 72 % found by a word, 8.8 % to be defined -> +136 words, now 82 % and 1.3 %;
 #     a food group with no size and 20 € or more is not food (Lidl "Salzburger Land" 319 € = a trip) -> non-food
+#   - 2026-12-26: every product of W46-W52 checked by hand (6,403 products): 156 had a wrong group, 85 "to be defined"
+#     got one, 27 stay "to be defined" ->
+#     +64 words in groups.yaml (5 moved: knusper-minis are Leerdammer cheese crisps, cafeteria is a cake ...);
+#     "X in Schokolade / im Schokomantel" -> sweets (the word after "in" was tried last: "Früchte in Schokolade");
+#     a 0.7 l bottle turns only sweets and coffee & tea into spirits (K-Classic "Sirup" 0.7 l stays other food);
+#     fruit or vegetables in ml/l is juice only with "saft" in the name or brand (jars of Gewürzgurken are in ml too);
+#     NEW config/groups_by_hand.yaml: pet food brands (MAX'S WORLD "Pastete" was meat & fish) and single products
+#     no word can get right ("Pizza Salami", "Melitta Filtertüten") -> they win over every rule
+#   - 2026-12-29: the new products of W53 checked by hand (724, + 56 Lidl fireworks): +58 words in groups.yaml
+#     ("drumsticks" was a snack, "windbeutel" non-food, "korn-cola" a soft drink, fireworks "batterie" ...),
+#     K-CARINURA = pet food, +54 single products in groups_by_hand.yaml (Netto's fireworks "Giga Shot" was a juice)
 
 import re
 
@@ -50,10 +61,10 @@ BRAND_LIST = re.compile(r"^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9&'’.\- ]*(?:\s*(?:/|,| o
 
 
 def most_used(spellings):
-    """the spelling used most often; if tied, the one with fewer hyphens (a line break in the PDF adds one)"""
+    """the spelling used most often; if tied, the one with fewer hyphens, then without a space next to a hyphen
+    (a line break in the PDF adds them: "GEROL-STEINER", "TURBO -TWISTER"; a real space stays: "TRÜ FRÜ")"""
     counts = spellings.value_counts()
-    return min(counts.index, key=lambda s: (-counts[s], s.count("-"), s))
-
+    return min(counts.index, key=lambda s: (-counts[s], s.count("-"), s.count(" -") + s.count("- "), s))
 
 def one_style(brand):
     """several brands always written the same way: 'COCA-COLA, FANTA oder SPRITE' -> 'COCA-COLA / FANTA / SPRITE'"""
@@ -191,6 +202,10 @@ def add_group(df):
     df["group"] = df["product_name"].fillna("").map(group_of_name)
     how = pd.Series("word in the name", index=df.index).where(df["group"].notna())
 
+    # covered in chocolate -> sweets ("Puffreis in Schokolade", "Beeren im Schokomantel": the word after "in" comes last)
+    coated = df["product_name"].str.contains(r"\b(?:in|im)\s+(?:\w+\s+)?\w*(?:schokolade|schokomantel)", case=False, na=False)
+    df.loc[coated, "group"] = "sweets"; how[coated] = "in chocolate"
+
     unit = df["product_weight"].str.extract(r"(kg|g|ml|cl|l)\b", expand=False)
     grams, litres = unit.isin(["g", "kg"]), unit.isin(["ml", "cl", "l"])
 
@@ -224,9 +239,10 @@ def add_group(df):
     df.loc[rest, "group"] = "sweets"; how[rest] = "alcohol in grams"
     rest = df["group"].isin(["water", "juice", "soft drinks", "energy drinks"]) & grams   # Kaba "Getränkepulver" 400 g
     df.loc[rest, "group"] = "other food"; how[rest] = "drink in grams"
-    rest = (df["group"] == "fruit & vegetables") & litres                    # Voelkel "Rote Beete" 700 ml
+    juice_word = (df["product_name"].fillna("") + " " + df["brand"].fillna("")).str.contains("saft", case=False)
+    rest = (df["group"] == "fruit & vegetables") & litres & juice_word       # Voelkel "Rote Beete" (DIREKTSAFT) 700 ml
     df.loc[rest, "group"] = "juice"; how[rest] = "fruit in litres"
-    rest = df["group"].notna() & (df["group"] != "alcohol") & (df["product_weight"] == "0.7 l")   # "Sahnelikör Schokolade"
+    rest = df["group"].isin(["sweets", "coffee & tea"]) & (df["product_weight"] == "0.7 l")   # "Sahnelikör Schokolade"
     df.loc[rest, "group"] = "alcohol"; how[rest] = "0.7 l bottle"
     rest = df["group"].isin(NOT_EXPENSIVE) & ~(grams | litres) & (df["price_eur"] >= 20)   # no g or ml printed: "Salzburger Land"
     df.loc[rest, "group"] = "non-food"; how[rest] = "expensive, no weight"   # 319 €, "Kaffeevollautomat ... Milk" (Stück) 22.99 €
@@ -244,6 +260,33 @@ def add_group(df):
     # no word and no clue -> a group of its own, to be defined later
     rest = df["group"].isna()
     df.loc[rest, "group"] = "to be defined"; how[rest] = "no clue yet"
+
+    # by hand (config/groups_by_hand.yaml) wins over every rule above: pet food brands, then single products
+    with open(ROOT / "config" / "groups_by_hand.yaml", encoding="utf-8") as f:
+        by_hand = yaml.safe_load(f)
+    if not by_hand:
+        raise SystemExit("config/groups_by_hand.yaml is empty: paste its content and save it")
+    pets = [b.casefold() for b in by_hand.get("pet food brands") or []]
+    if pets:                                  # an empty list would match every name
+        pet_in_name = r"(?<!\w)(?:" + "|".join(map(re.escape, pets)) + r")(?!\w)"    # "& MILA'S WORLD Pastete"
+        rest = (df["brand"].fillna("").str.casefold().str.split(" / ").map(lambda parts: bool(set(parts) & set(pets)))
+                | df["product_name"].fillna("").str.casefold().str.contains(pet_in_name))
+        df.loc[rest, "group"] = "non-food"; how[rest] = "pet food brand"
+
+    def key(name, brand):
+        """'Pizza Salami' + no brand -> 'pizza salami | ' ; 'Sticks' + MIKADO -> 'sticks | mikado'"""
+        return name.casefold().strip() + " | " + brand.casefold().strip()
+    known = set(groups) | {"other drinks"}
+    names = {}
+    for text, group in (by_hand.get("products") or {}).items():
+        if group not in known:
+            raise SystemExit(f"config/groups_by_hand.yaml: unknown group '{group}' for '{text}'")
+        name, _, brand = text.partition(" | ")
+        names[key(name, brand)] = group
+    row_key = [key(n, b) for n, b in zip(df["product_name"].fillna(""), df["brand"].fillna(""))]
+    by_name = pd.Series(row_key, index=df.index).map(names)
+    rest = by_name.notna()
+    df.loc[rest, "group"] = by_name[rest]; how[rest] = "by hand"
     df["group_source"] = how                  # kept for step 7 (validate): how sure is each group?
     return ([f"{source}: {n}" for source, n in how.value_counts().items()],
             [f"{group}: {n}" for group, n in df["group"].value_counts().items()])

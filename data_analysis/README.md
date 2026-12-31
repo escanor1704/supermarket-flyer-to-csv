@@ -40,9 +40,21 @@ with a problem stays in the table and gets a note or a label instead.
 | 7 validate | `pipeline/validate.py` | checks the input data and how sure each answer is | `validate.md` |
 
 Why both step 5 and step 6? A product group mixes cheap and dear products. Step 5 said end-of-week deals are
-cheaper in 8 of 11 groups; step 6 compared the same product and found that it mostly costs the same.
+cheaper in 7 of 11 groups; step 6 compared the same product and found that it mostly costs the same.
 
 Next: step 8, a dashboard, and step 9, the write-up.
+
+## Weeks in the data
+
+| Week | Stores | Why |
+|---|---|---|
+| W46, W47 | Kaufland only | the first weekly runs read only Kaufland |
+| W48 | - | that week's file has only Netto and never reached Backblaze |
+| W49 onwards | Kaufland, Lidl, Netto, Penny | |
+
+Weeks without all 4 stores are not used to compare stores. `flyers_to_csv/data/output` also has W46 and W47
+with Lidl and Netto, but from an older run on my PC (3 Dec), and their flyers are deleted (only the last 4 weeks
+are kept), so they can't be made again. They are left out, so that every week here comes from the weekly run.
 
 ## Run it
 
@@ -63,7 +75,8 @@ data_analysis/
 ├── run.py          runs the steps in order; a failed step stops the run
 ├── questions.md    the 6 questions and the limits of the data
 ├── pipeline/       one Python file per step (+ storage.py: where the files go)
-├── config/         settings.yaml (Backblaze) and groups.yaml (the words that decide a product group)
+├── config/         settings.yaml (Backblaze), groups.yaml (the words that decide a product group),
+│                   groups_by_hand.yaml (groups set by hand)
 ├── notebooks/      every step was tried here first
 ├── tests/          quick checks, one for each decision
 └── data/           made by the run: raw/ -> clean/ -> transformed/, and reports/

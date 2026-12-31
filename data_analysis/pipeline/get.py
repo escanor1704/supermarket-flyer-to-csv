@@ -3,7 +3,8 @@
 #
 # How it works:
 #   1. connect to Backblaze with the read-only key from .env
-#   2. download every file in weekly/ and review/ that is new (or has a new size)
+#   2. download every file in weekly/ and review/ that is new or changed in Backblaze
+#      (data/raw/<folder>/downloaded.json remembers the Backblaze ETag of every file downloaded)
 #   3. read all weekly files into one table -> data/raw/offers_all.csv
 #      (and all review files -> data/raw/review_all.csv)
 #      an old column name gets today's name in the joined table (kaufland_card_xtra -> app_or_card_price);
@@ -12,7 +13,11 @@
 # Tried and tuned:
 #   - 2026-12-10: W46 + W47 in Backblaze still had the old column name kaufland_card_xtra
 #     -> read_one() renames it to app_or_card_price in the joined table; the downloaded files stay untouched
+#   - 2026-12-30: a file was downloaded again only when its size changed, but a fixed date keeps the size
+#     (W51: 11 Penny end dates 2027-05-26 -> 2026-12-19, both files 156,010 bytes) -> the Backblaze ETag decides:
+#     every new upload gets a new one. The first run after this change downloads every file once.
 
+import json
 import os
 
 import boto3
@@ -27,12 +32,15 @@ from pipeline.storage import RAW, ROOT, settings
 RENAMED = {"kaufland_card_xtra": "app_or_card_price"}
 
 
-def connect():
-    load_dotenv(ROOT / ".env")  # puts B2_KEY_ID and B2_APP_KEY from .env into the environment
-    key_id = os.environ.get("B2_KEY_ID", "").strip()
-    app_key = os.environ.get("B2_APP_KEY", "").strip()
+def connect(id_name="B2_KEY_ID", key_name="B2_APP_KEY"):
+    """a Backblaze client with a key from .env (id_name / key_name = the names of its 2 lines in .env):
+    step 1 reads with the read-only key B2_KEY_ID + B2_APP_KEY,
+    upload.py writes with B2_UPLOAD_KEY_ID + B2_UPLOAD_APP_KEY (a key that may write only into analysis/)"""
+    load_dotenv(ROOT / ".env")  # puts the keys from .env into the environment
+    key_id = os.environ.get(id_name, "").strip()
+    app_key = os.environ.get(key_name, "").strip()
     if not key_id or not app_key:
-        raise SystemExit("step 1 get: key missing - copy .env.example to .env and fill it in")
+        raise SystemExit(f"{id_name} or {key_name} missing - copy .env.example to .env and fill it in")
     b2 = settings()["backblaze"]
     return boto3.client(
         "s3",
@@ -47,8 +55,12 @@ def connect():
 
 
 def download_new(s3, bucket, folder):
+    """download the files of one Backblaze folder that are new or changed -> how many
+    (changed = another ETag than at the last download: Backblaze gives every upload a new one, also when the size stays)"""
     target = RAW / folder
     target.mkdir(parents=True, exist_ok=True)
+    seen_file = target / "downloaded.json"      # file name -> the ETag of the version downloaded last
+    seen = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else {}
     new = 0
     pages = s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=folder + "/")
     for page in pages:
@@ -57,9 +69,11 @@ def download_new(s3, bucket, folder):
             if not name.endswith(".csv"):
                 continue
             local = target / name
-            if local.exists() and local.stat().st_size == obj["Size"]:
-                continue  # already here with the same size -> skip
+            if local.exists() and seen.get(name) == obj["ETag"]:
+                continue  # this version is already here -> skip
             s3.download_file(bucket, obj["Key"], str(local))
+            seen[name] = obj["ETag"]
+            seen_file.write_text(json.dumps(seen, indent=1, sort_keys=True), encoding="utf-8")
             new += 1
     return new
 

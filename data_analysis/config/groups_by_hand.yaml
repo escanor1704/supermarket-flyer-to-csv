@@ -1,0 +1,247 @@
+# groups_by_hand.yaml - groups decided by hand (step 4: transform). They win over every rule in transform.py.
+# Checked by hand on 2026-12-26 (every product of W46-W52). Add new lines at the end of a list.
+
+# pet food brands: everything of these brands is pet food -> non-food, whatever the name says ("Pastete", "Kroketten")
+pet food brands:
+  - MAX'S WORLD
+  - MILA'S WORLD
+  - FELIX
+  - PURINA
+  - PURINA ONE
+  - PURINA ADVENTUROS
+  - PURINA GOURMET
+  - SHEBA
+  - WHISKAS
+  - DREAMIES
+  - PERFECT FIT
+  - VITAKRAFT
+  - CESAR
+  - K-CARINURA
+  - K-CARINURA NATURALS
+
+# products: "product name | BRAND": group  (the name and brand as in the flyer; capitals do not matter)
+# only for products no word in groups.yaml can get right
+products:
+  # alcohol
+  "Glühwein oder Punsch | FAHNER": alcohol
+  "Jack Daniels & Cola": alcohol
+  "Rheinhessen NACHTGOLD Auslese": alcohol
+  # bread & bakery
+  "Crodot Zimt": bread & bakery
+  "Filinchen": bread & bakery
+  "Meggle Baguette | MEGGLE": bread & bakery
+  "Mini Croissants Kakao | 7DAYS": bread & bakery
+  # chips & snacks
+  "Black Truffle & Butter oder Santa's Secret Flavour | PRINGLES": chips & snacks
+  "Mega Balls/ Mega Twisted | CHESTER'S": chips & snacks
+  "Tortillas Nacho Cheese oder Chips Red Paprika | CHIO": chips & snacks
+  # coffee & tea
+  "Classico | ILLY": coffee & tea
+  "Das Original | KABA": coffee & tea
+  "Der Himmlische | MÖVENPICK": coffee & tea
+  "Getränkepulver | KABA": coffee & tea
+  "Gourmet-Frühstück | MÖVENPICK": coffee & tea
+  "Original | RONDO": coffee & tea
+  # dairy & eggs
+  "Bavaria blu, Amoroso blu oder Bonifaz": dairy & eggs
+  "Beba Junior 1+ oder 2+ | NESTLÉ": dairy & eggs
+  "BellaVitano Espresso1 | SARTORI": dairy & eggs
+  "Carré Gourmet/ Snack | PRÉSIDENT": dairy & eggs
+  "Cremige Scheiben | K-CLASSIC": dairy & eggs
+  "Edelcreme | ADLER": dairy & eggs
+  "Fermentiertes Getränk | YAKULT": dairy & eggs
+  "Grana Padano | SAN FABIO": dairy & eggs
+  "Leckermäulchen Creme | FRISCHLI": dairy & eggs
+  "Lækkergården | MILPRIMA": dairy & eggs
+  "Mascarpone | SAN FABIO": dairy & eggs
+  "Müllermilch Xtreme Protein Shot, High Protein oder Matcha | MÜLLER": dairy & eggs
+  "Patros Würfel in Öl | PATROS": dairy & eggs
+  "Vegane Creme | K-PLANT BASED": dairy & eggs
+  "Weichkäse/ Feine Häppchen | BRESSO / GÉRAMONT": dairy & eggs
+  # fruit & vegetables
+  "Bluccoli": fruit & vegetables
+  "Knax Die Riesen | HENGSTENBERG": fruit & vegetables
+  "Rote Äpfel „Nikolaus“": fruit & vegetables
+  # juice
+  "C | HOHES": juice
+  # meat & fish
+  "Ferdi Fuchs Kindersortiment | FERDI FUCHS": meat & fish
+  "Geschenkkarton | DIE THÜRINGER": meat & fish
+  "Knusper Rentiere | VOSSKO": meat & fish
+  "Leberpâté-Aperitifschale | PÂTÉ DU CHEF": meat & fish
+  "Stickado/ Longhetti | AOSTE": meat & fish
+  "Thunfischfilets-oder stücke": meat & fish
+  "Toasty | TILLMAN'S": meat & fish
+  "Vegane Chunks Döner-Style | K-PLANT BASED": meat & fish
+  "Veganes/ Vegetarisches Sortiment | RÜGENWALDER": meat & fish
+  # non-food
+  "Clean Black Edition | ORAL-B PRO": non-food
+  "Haarklammer/ -gummies | INVISIBOBBLE": non-food
+  "Hot Wheels Metall-Fahrzeug": non-food
+  "Hundenahrung Kroketten | K-CLASSIC": non-food
+  "Kneipp Entwässerung 3-Kräuter plus | KNEIPP": non-food
+  "Melitta Filtertüten | MELITTA": non-food
+  "Multifunktions-Ölspray | WD-40": non-food
+  "Omega 3 Kapseln MSC": non-food
+  "Sounds-of-Nature-Box": non-food
+  "Trio-Box oder Vorratspack | TEMPO": non-food
+  "Ultimate Child Shield | ENERGIZER": non-food
+  "Weihnachtsbubikopf": non-food
+  # other food
+  "3 GLOCKEN Genuss Pur": other food
+  "Antipasti-Creme": other food
+  "Apricot Peppers": other food
+  "Crema mit „Aceto Balsamico di Modena I.G.P.“ | ACENTINO": other food
+  "Dr. Oetker La Mia Grande | DR. OETKER": other food
+  "Emmi's Emmilinos | EMMI'S": other food
+  "Ergüllü mediterrane Creme | ERGÜLLÜ": other food
+  "High Protein oder À la Carte | FROSTA": other food
+  "Intermezzo oder Bistro | DR. OETKER": other food
+  "Kartoffelgratin Mozzarella & Tomate | CHEF SELECT": other food
+  "Konfitüre oder Fruchtcreme | LANDLIEBE": other food
+  "Kuchenglasur Vollmilch": other food
+  "Kuvertüre Vollmilch": other food
+  "Pizza Salami": other food
+  "La Mia Familia oder La Mia Grande | DR. OETKER": other food
+  "Pillows | LINO": other food
+  "Pizza Käse & Wurst": other food
+  "Protein Engergy Creme | IRONMAXX": other food
+  "Whey Protein Sahne": other food
+  # soft drinks
+  "Microdrink | WATERDROP": soft drinks
+  # sweets
+  "& WIESE Feinste Sahne | COPPENRATH": sweets
+  "Alpia Party Crunch | ALPIA": sweets
+  "Bahlsen ABC Bonuspack | BAHLSEN ABC": sweets
+  "Balconi Snacks | BALCONI": sweets
+  "Bambina | ZETTI": sweets
+  "Betthupferl | FAVORINA": sweets
+  "Biscuits | NUTELLA": sweets
+  "Bonne Maman Creme‘s | BONNE MAMAN": sweets
+  "Brockensplitter": sweets
+  "Bunte Mäuse | SWEET CORNER": sweets
+  "CELE BRATIONS": sweets
+  "Choc it! | K-CLASSIC": sweets
+  "Crunchies | DELUXE": sweets
+  "Crunchy Cream | OVOMALTINE": sweets
+  "Crunchy High Protein Bar Double Brownie-Almond Crisp | IRONMAXX": sweets
+  "Die Besten Classic": sweets
+  "Dr. Oetker Paula Snack | DR. OETKER": sweets
+  "Ehrmann Früchte-, Vanille- oder Grießtraum | EHRMANN": sweets
+  "Festive Friends | NESTLÉ": sweets
+  "Gebäckteller Allerlei | FAVORINA": sweets
+  "Haselnuss Crème | MÖVENPICK": sweets
+  "High Protein | DR. OETKER": sweets
+  "Koala | KUCHENMEISTER": sweets
+  "Löffelglück | DR. OETKER": sweets
+  "Mega Bärchen | SWEET CORNER": sweets
+  "Milchcreme | AMICELLI": sweets
+  "Mini Mix | NESTLÉ": sweets
+  "Mixed Minis": sweets
+  "Mr. Tom | HOSTA": sweets
+  "oder M&M'S®": sweets
+  "Schokoliebe Meeresfrüchte": sweets
+  "Snack | MILCH-SCHNITTE": sweets
+  "Spritzring": sweets
+  "Sticks | MIKADO": sweets
+  "The Original Hits oder Santa's Mix | TROLLI": sweets
+  "The Taste of Christmas | DR. OETKER": sweets
+  "Weihnachtsfiguren | FAVORINA": sweets
+  "Weihnachtspräsent | GUENTHART": sweets
+  "Zirben- oder Trüffeltraum | BEST MOMENTS": sweets
+  # water
+  "Touch oder Tee | VOLVIC": water
+  "Touch/Tee | VOLVIC": water
+  "Volvic Tee oder Touch | VOLVIC": water
+  # 2026-12-29: new products of W53 (checked by hand)
+  # alcohol
+  "5,0 ORIGINAL": alcohol
+  "Ready to Drink Jack Daniels Southern, Jim Beam, Havana, Jack Daniels": alcohol
+  "ST. HUBERTUS TROPFEN": alcohol
+  "Schöfferhofer Weizen-Mix Grapefruit oder Grapefruit Alkoholfrei | SCHÖFFERHOFER": alcohol
+  # chips & snacks
+  "Swiss Twist | ROLAND": chips & snacks
+  # coffee & tea
+  "Getränkepulver | NESQUIK": coffee & tea
+  # dairy & eggs
+  "Bio-Combiotik 2 oder 3 | HIPP": dairy & eggs
+  "Castello Frischkäseringe": dairy & eggs
+  "High Protein Quarkcreme | MILPRIMA": dairy & eggs
+  "Mini Max | MILPRIMA": dairy & eggs
+  "Sour Cream | BLOCK HOUSE": dairy & eggs
+  # energy drinks
+  "Energy Drink oder Erfrischungsgetränk | RED BULL": energy drinks
+  # fruit & vegetables
+  "Mango-Scheiben | K-CLASSIC": fruit & vegetables
+  # meat & fish
+  "Frische Hähnchen-Racletteplatte": meat & fish
+  "Frische Schlemmer-Racletteplatte": meat & fish
+  "Hähnchen-Käse-Ecken XXL": meat & fish
+  "Irish Angus Burger": meat & fish
+  "Like vegane Spezialitäten": meat & fish
+  "Partybox | VOSSKO": meat & fish
+  "Raclette-Mix1 | DEUTSCHE SEE": meat & fish
+  "Tiroler Almjause | HANDL TYROL": meat & fish
+  # non-food
+  "Adilette „Aqua“": non-food
+  "Aufbewahrungsdose DONUT": non-food
+  "Burning Energy": non-food
+  "Fleckenspray, -gel oder -salz | SIL": non-food
+  "Giga Shot": non-food
+  "Glücksklee | GLÜCKSKLEE": non-food
+  "Hundensacks Filets": non-food
+  "Lucky Bamboo": non-food
+  "Mach3 | GILLETTE": non-food
+  "Multibag STYLE": non-food
+  "Night Shot": non-food
+  "Omega-3 1400 | DOPPELHERZ": non-food
+  "Ordnungs-System aus Filz": non-food
+  "RAINBOW RIDER": non-food
+  "Salat- oder Partyschüssel": non-food
+  "Sure Shot": non-food
+  # other food
+  "Bio-Fruchtmark | K-BIO": other food
+  "Choco Pops oder Loops n' Hoops | CRUNCHIZ": other food
+  "Eiswürfel": other food
+  "Frischteig-Produkt | KNACK & BACK": other food
+  "Ice Tubes oder Crushed Ice | NORDFROST": other food
+  "Kartoffel-Püree oder Stampf-Kartoffeln | ECHT VOM FELD": other food
+  "Protein Creme | IRONMAXX": other food
+  "Rösti Ecken": other food
+  # soft drinks
+  "Bio-Saft & Wasser | K-BIO": soft drinks
+  "More Fizi | MORE": soft drinks
+  # sweets
+  "Berliner | DICKMANN'S": sweets
+  "Dessert-Ei | KIDS WORLD": sweets
+  "Knusper Flocken | ZETTI": sweets
+  "Lava Bar": sweets
+  "Protein Satisbites | MORE": sweets
+  "Schoko-Brezeln | K-CLASSIC": sweets
+  "Sonne, Mond & Sterne | K-CLASSIC": sweets
+  # 2026-12-30: the new W53 (Lidl's real weekly flyer + the two fireworks flyers), checked by hand in the flyers
+  "Schofrulade": sweets                                         # Oswald: fruit in chocolate, frozen
+  "Schofrulade | OSWALD": sweets
+  "Meggle Streichzart | MEGGLE": dairy & eggs                   # spreadable butter (Meggle has other groups now)
+  "Streichzart | MEGGLE": dairy & eggs
+  "Rhinos oder Delfinos": chips & snacks                        # Netto, next to the potato sticks
+  "Heidefrühstück | MÜLLER'S": meat & fish                      # "nach Sülze Art"
+  "Schalotten": fruit & vegetables
+  "Glücksklee mit Schornsteinfeger | GLÜCKSKLEE": non-food      # a plant in a pot
+  "Saginamoos in Silvesterkeramik": non-food                    # a plant
+  "CroDots Party": sweets                                       # donut-like bites, next to the Schoko Donut
+  "BALISTO | BALISTO": sweets
+  "Celebration Mix Tortenstücke | DOVGAN": sweets               # frozen cake pieces (torte -> sweets)
+  "Im Aufsteller AOSTE Stickado/ Longhetti/ Brot-Duo | AOSTE": meat & fish   # salami sticks
+  "Crêpes XXL | KUCHENZAUBER": sweets                           # like the brand's waffles and muffins
+  "A PARTY! Raclette-Variation | LET'S HAVE": dairy & eggs      # raclette cheese
+  "Pizzatasche XXL | TRATTORIA ALFREDO": other food             # like the other pizzas
+  "ASC White Tiger Garne len ring | DELUXE": meat & fish        # a prawn ring
+  "A PARTY! Glücksfiguren | LET'S HAVE": sweets                 # lucky figures
+  "Rollator | RIDDER": non-food
+  "Greifhilfe/ Gehstock | RIDDER": non-food
+  "Whirlpool | HOME DELUXE": non-food
+  "Slow Juicer | NINJA": non-food
+  "Côte de Boeuf | SANSIBAR DELUXE": meat & fish
+  "NIPPON | NIPPON": sweets                                     # puffed rice in milk chocolate
+  "Minis | NESTLÉ": sweets

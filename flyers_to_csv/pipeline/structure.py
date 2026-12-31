@@ -2234,6 +2234,8 @@ def penny():
                                 if p["top"] < 120 and "Bold" in p["font"] and p["size"] >= 12)
             days = [penny_to_date(day, month, monday) for day, month in re.findall(PENNY_DATE, top_text)]
             days = list(dict.fromkeys(day for day in days if day is not None))   # a banner printed twice counts once
+            days = [day for day in days if monday - datetime.timedelta(days=7) <= day <= monday + datetime.timedelta(days=13)]
+            #  (a date far from the week is no offer date: week 51 page 13 had "Di, 26.5. - Sa, 30.5." -> offers until May)
             start, end = main_dates
             if days:
                 start = days[0]

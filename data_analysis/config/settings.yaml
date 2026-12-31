@@ -1,6 +1,7 @@
-# Settings for data_analysis. Nothing secret here - the key goes in .env
+# Settings for data_analysis. Nothing secret here - the keys go in .env
 backblaze:
   bucket: rohith-flyer-offers
   endpoint: https://s3.us-east-005.backblazeb2.com
   region: us-east-005
   folders: [weekly, review]   # the folders the flyer pipeline fills every Monday
+  upload: analysis/offers_transformed.csv   # the table of step 4, for machine_learning (pipeline/upload.py)

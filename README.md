@@ -41,16 +41,16 @@ As of 24 Dec 2026: 4 weeks (W49-W52, 6,792 offers), one of them the short Christ
 | **Automation (CI/CD)** | GitHub Actions every Monday: build → tests → run → test the new files → upload. |
 | **Cloud storage** | Backblaze B2 (S3 API). Keys live only in GitHub Secrets and a local `.env`, never in the code. |
 | **Cleaning and feature engineering** | pandas: brand, pack size, price per kg / l, and 15 product groups from over 1,300 keywords. No row is ever deleted; problems are noted in a column. |
-| **Analysis** | Every step is tried in a notebook first, then becomes one Python file: get → profile → clean → transform → EDA → analyse (validate in progress). |
+| **Analysis** | Every step is tried in a notebook first, then becomes one Python file: get → profile → clean → transform → EDA → analyse → validate. |
 | **Testing** | pytest in both parts; the weekly run stops if a test fails. |
 
 ## How I made sure the answers are right
 
 - **Like with like.** My first look compared the typical price of whole groups and said end-of-week deals are
-  cheaper in 8 of 11 groups. Comparing the *same product* showed they mostly cost the same: the groups were
+  cheaper in 7 of 11 groups. Comparing the *same product* showed they mostly cost the same: the groups were
   mixing cheap and dear products.
-- **A validation step.** It found a week with wrong dates (Kaufland W51, left out of the date question) and
-  6 pack sizes read wrongly ("355 l" of beer); none of those changes an answer.
+- **A validation step.** It found weeks with wrong dates (Kaufland W51 and W53) and pack sizes read wrongly
+  ("355 l" of beer). Both came from the flyer pipeline and were fixed there (29 Dec); no answer changed.
 - **Honest limits.** 4 weeks so far, flyer prices only, one city. Every result says what it is based on.
 
 ## Tech stack
@@ -80,8 +80,9 @@ python run.py            # all steps -> data_analysis/data/reports/
 
 ## Status and next
 
-- Done: the weekly pipeline and analysis steps 1-6. In progress: step 7, validate.
-- Next: a dashboard, the write-up, saving the printed old price and the app price, more stores.
+- Done: the weekly pipeline, analysis steps 1-7 (step 7 checks the input data and how sure each answer is), and a
+  machine-learning check of the product groups (machine_learning/, step 3).
+- Next: the rest of the machine-learning part, a dashboard, the write-up, saving the printed old price and the app price, more stores.
 - Why no REWE or EDEKA? Their flyer links change every week for each store, and their websites block automatic
   downloads, so my robot gets the door shut in its face.
 

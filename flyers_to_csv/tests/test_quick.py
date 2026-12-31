@@ -360,3 +360,13 @@ def test_a_newer_weekly_flyer_makes_only_its_store_again(tmp_path, monkeypatch):
     assert not storage.already_done("penny", "2026-W53")                        # no offers at all
     assert storage.is_extra_flyer("lidl_2026-W53_2.pdf") and not storage.is_extra_flyer("lidl_2026-W53.pdf")
     assert storage.extra_store_week("kaufland_2026-W53_2.pdf") == ("kaufland", "2026-W53")
+
+def test_penny_week_with_a_year_in_the_first_date():
+    """Penny week 53 prints "KW 53 vom 28.12.2026 - 2.1.2027" (a year after the first date too) -> week 53, not unknown
+    (a "-" here: the test PDF's font has no long dash; the real flyers have one, the check takes both)"""
+    import pymupdf
+    for text, week in [("KW 53 vom 28.12.2026 - 2.1.2027", (2026, 53)), ("KW 1 vom 4.1. - 9.1.2027", (2027, 1)),
+                       ("KW 49 vom 30.11. - 5.12.2026", (2026, 49))]:
+        pdf = pymupdf.open()
+        pdf.new_page().insert_text((50, 50), text)
+        assert ingest.penny_pdf_week(pdf.tobytes()) == week, text

@@ -35,14 +35,16 @@ weekly flyers - are the deals real, when is the best time to shop, and which sto
 - Same kind of food (Q6): the same main word in the same group (butter, clementines), any brand,
   compared per kg / l / piece. This is rough: "Gold" can be Jacobs Gold or Nescafé Gold.
 - One store per chain in one city: results describe these 4 stores, not all of Germany.
-- Groups come from keywords and are not checked by hand; random checks found about
-  1-2 % of offers in the wrong group.
+- Groups come from keywords. Every product of W46-W53 was checked by hand (26 and 29 Dec 2026): 156 of
+  6,403 had a wrong group and were fixed; in W53, 131 offers got a better group. Later weeks are not
+  checked by hand yet; the machine_learning check flags the doubtful ones.
 - Every result says how many weeks it is based on.
 - Why no REWE or EDEKA? Their flyer links change every week for each store, and their
   websites block automatic downloads, so my robot gets the door shut in its face.
 
-## Groups (step 4, no hand labelling)
+## Groups (step 4)
 Found by keywords (the last part of the word first) + clues from size and brand (config/groups.yaml).
+By hand where no word works (config/groups_by_hand.yaml).
 - Food: meat & fish, dairy & eggs, fruit & vegetables, bread & bakery, sweets, chips & snacks,
   coffee & tea (sold dry, in g), other food
 - Drinks: alcohol, energy drinks, water, juice, soft drinks, other drinks

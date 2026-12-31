@@ -1,0 +1,89 @@
+# data_analysis.yml - the data analysis on GitHub's computers, every week right after the flyer pipeline
+#
+# How it works:
+#   when:     the "Weekly flyer pipeline" (weekly.yml) has finished and worked - Monday's run or its "Run workflow" button,
+#             or this file's own "Run workflow" button
+#             (not after a push: then the flyer pipeline only builds and tests, and no new week reaches Backblaze)
+#   where:    every command below runs inside data_analysis/
+#   steps:    get the code -> install the packages -> the quick tests (one fails = stop, nothing is uploaded)
+#             -> python run.py: downloads the weekly files from Backblaze, runs steps 1-7 and uploads
+#                data/transformed/offers_transformed.csv to Backblaze as analysis/offers_transformed.csv
+#             -> the validate report is shown on the run page, all reports are kept there for 14 days
+#   The Backblaze keys come from GitHub Secrets - never type the keys into this file:
+#     DA_READ_KEY_ID + DA_READ_APP_KEY       the read-only key (in data_analysis/.env: B2_KEY_ID + B2_APP_KEY)
+#     DA_UPLOAD_KEY_ID + DA_UPLOAD_APP_KEY   the key that may write only into analysis/ (B2_UPLOAD_KEY_ID + B2_UPLOAD_APP_KEY)
+#
+# Decisions (2026-12-31):
+#   - its own file: weekly.yml stays exactly as it is
+#   - its own keys: the key of weekly.yml may write into weekly/; data_analysis only needs to read there
+#   - Python 3.12 like on my PC, and requirements.txt with the versions of my PC: both make the same table
+
+name: Weekly data analysis
+
+on:
+  workflow_run:
+    workflows: ["Weekly flyer pipeline"]   # the name at the top of weekly.yml
+    types: [completed]
+  workflow_dispatch:                        # adds the "Run workflow" button
+
+permissions:
+  contents: read                            # GitHub only reads your code, nothing is written back
+
+concurrency:
+  group: weekly-data-analysis               # never two runs at the same time
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: data_analysis        # every "run:" command below runs inside this folder
+
+jobs:
+  analyse:
+    name: Data analysis
+    # after the flyer pipeline only when it worked and was not just a push (a push makes no new week)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # ----- YOUR KEYS: they come from GitHub Secrets - never type the keys into this file -----
+      B2_KEY_ID: ${{ secrets.DA_READ_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.DA_READ_APP_KEY }}
+      B2_UPLOAD_KEY_ID: ${{ secrets.DA_UPLOAD_KEY_ID }}
+      B2_UPLOAD_APP_KEY: ${{ secrets.DA_UPLOAD_APP_KEY }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Python (same version as on your PC)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: data_analysis/requirements.txt
+
+      - name: Install the packages
+        run: python -m pip install -r requirements.txt
+
+      - name: Quick tests
+        run: python -m pytest -q tests
+
+      - name: All steps, then the table to Backblaze (analysis/offers_transformed.csv)
+        run: python run.py
+
+      - name: Show the validate report on the run page
+        if: always()
+        run: |
+          if [ -f data/reports/validate.md ]; then
+            cat data/reports/validate.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the reports for 14 days (download them on the run page)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: data-analysis-reports
+          path: data_analysis/data/reports/   # this path starts at the top of the project, so with data_analysis/
+          retention-days: 14
+          if-no-files-found: ignore

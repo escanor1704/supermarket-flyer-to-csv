@@ -18,7 +18,7 @@ sweets: >
   schnitten nussecken törtchen tortenstück gugelhupf prinzen-rolle prinzenrolle riesenrolle
   rührkuchen-rolle weihnachtsmänner männchen waffelröllchen zuckerstangen kugeln geleemischung
   mischbeutel florentines lolly fruchtgrütze tropfen schaum häuschen schoko-ei fruchtgummi-häschen
-  knusper-minis knusperminis florentines-mix nougat-creme milka celebrations maomixx baiocchi kekszeit
+  florentines-mix nougat-creme milka celebrations maomixx baiocchi kekszeit
   rollino chocoluv candy zuckerstange magnum cremissimo weihnachtsmix ice-cream desserts cantuccini
   kaubonbon-streifen streusel tröpfchen millionärsbar leibniz cannoli pralinés maltesers cakes
   waffelbecher grütze glückskäfer weinbrandfässchen knusperstück energy-ball balla-stixx
@@ -26,12 +26,18 @@ sweets: >
   halloren dragees mon-cheri cherry-kiss rafiore großtafel twix baileys-mini knusper-mäuse
   götterspeise götter-speise napolitaner kakaoklasse bunte-vielfalt fruit-creation viennetta
   eis-frucht profiteroles paula weihnachtssterne
+  schokofrüchte gelee-früchte milchreis milch-reis cookie-teig keksteig knusperflocken rotwein-creme
+  marzipanfigur winterkissen choclait-chips mikado-sticks toffee-nuts russisch-brot marzipan-brot
+  glücksschwein sahne-platte peanut cafeteria
+  gelee-bananen windbeutel marzipanfiguren protein-bar
 chips & snacks: >
   nuts kerne chips crisps flips nüsse erdnüsse cashewkerne walnusskerne haselnusskerne mandeln
   pistazien walnüsse studentenfutter salzstangen cracker popcorn nachos tortillas snacks snack sticks
   doritos saltletts laugenspezialitäten rolls nuss-mix snack-balls pom-bär pombär knabber-mix
-  knabbermix chipsfrisch peanut käsebälle nüsse-früchte
+  knabbermix chipsfrisch käsebälle nüsse-früchte
   bugles dippi dip crunchy-fruits
+  stängli laugengebäck knabbergebäck knusper-minis knusperminis pretzel
+  cashews macadamia
 fruit & vegetables: >
   sauerkraut spargelspitzen äpfel apfel birnen bananen orangen clementinen mandarinen zitronen
   limetten trauben kiwi kiwis beeren himbeeren heidelbeeren erdbeeren ananas mango papaya
@@ -43,6 +49,8 @@ fruit & vegetables: >
   tomaten-mix kimchi kraut kräuter kokos salatschale mildessa kirschen kölbchen radieschen
   schlemmertöpfchen spreelinge
   pomelo birne nektarinen salatherzen petersilie
+  kräutertopf sommertrüffel gemüsekonserven obstkonserven
+  spargelstangen litschis pfefferonen
 dairy & eggs: >
   käsescheiben käseplatte käsespezialitäten burrata padano reggiano cremefine milk haferdrink milch
   joghurt naturjoghurt fruchtjoghurt almighurt cocogurt joghurtdrink quark skyr kefir buttermilch
@@ -56,6 +64,8 @@ dairy & eggs: >
   rama philadelphia quäse quäse-minis käsesauce appenzeller-fondue frischer-kakao
   pecorino gorgonzola maasdam kashkaval moosbacher hubertus schmelzkäse-zubereitung weichkäse-platte
   froop muuh pflanzendrink
+  tilsiter ziegencreme käsefondue käsestangen quarksnack
+  edamer chocomel joghurtalternative schmelzkäsezubereitung
 meat & fish: >
   prosciutto carpaccio bresaola beef chicken bacon rohschinken-würfel dorade steinbutt hummer
   kaninchen brust sülze haxe lachsfilet-portionen wurstspezialitäten wurstspezialität fleisch
@@ -76,12 +86,16 @@ meat & fish: >
   salami-trio fleischkäse curry-king tyrolini aperitivo-platte
   austern karpfen kabeljauloin räucherling zunge entrecôte hüfte teilstücke mett fischkiste tonnato
   austern-trilogie
+  garnelensalat hähnchen-raclette hähnchen-fondue schweine-fondue wurstkonserven salami-sticks
+  pausen-sticks fish-chips
+  drumsticks puten-fondue steakburger bacon-streifen crevettes haxen salamispezialitäten
 bread & bakery: >
   brot brötchen toast baguette croissant croissants brezel brezen berliner zopf apfeltasche schnecke
   käseschnecke bürli krüstchen ciabatta bagels grissini taralli ciabattinis stange stangen breze
   briochestern gipfel dreieck spinattasche pains sandwichscheiben biscuits schnecken quarkbällchen
-  bagel pancakes quark-bällchen schrippe königinpasteten zimtröllchen goldstücke pretzel
+  bagel pancakes quark-bällchen schrippe königinpasteten zimtröllchen goldstücke
   weizenkruste börekstick knoten toasty baguettes partykranz
+  wraps brotring butter-eck pfannkuchen super-sandwich
 other food: >
   tortelloni ravioli ravioloni noodles terrine essig salz antipasti flocken porridge taschki sandwich
   pasta nudeln spaghetti gnocchi teigwaren teigware reis mehl zucker öl kokosfett sauce soße ketchup
@@ -103,6 +117,9 @@ other food: >
   tomatenmark bio-hack fries guacamole antipasticreme olivenvariationen zitronenschale apfelmark
   pasta-klassiker kartoffel-salate herzhafte-salate vorspeise antipasto-misto
   kartoffel-mandel-bällchen gewürzmühlen fleischgericht fonds gemüsepfanne piccolinis-salami
+  feinkostsalat kartoffelsalat nudelsalat beilagensalat bohnensalat homann-salat herzoginkartoffeln
+  herzogin-kartoffeln suppensnack erdnusscreme zimtstangen peppacaps
+  käsesalat allioli whey-protein monohydrate stevia
 alcohol: >
   lager trollinger lemberger wein weine rotwein weißwein qualitätswein glühwein sekt prosecco
   champagner crémant schaumwein bier biere pils pilsener pilsner radler mixery cider whisky whiskey
@@ -115,21 +132,27 @@ alcohol: >
   captain-morgan nordhäuser katlenburger
   biermischgetränke vin-de vermouth wermut pastis liquore bailey baileys elephant doppelmagnum
   hampstead radler-grapefruit
+  weinhaltiges-getränk v-energy
+  korn-cola krostitzer feigling klopfer kukki
 coffee & tea: >
   caffè nescafé matcha kaffee coffee kaffee-drink espresso cappuccino crema kaffeepads kaffeebohnen
   kapseln tee tea kakao origin kaffeemischgetränk krönung caffe caffé lavazza tassimo tchibo teegenuss
   pfefferminzblätter hagebutte-hibiskus kakaopulver nesquik melitta coffeeb prodomo dallmayr teeblumen
   ganze-bohnen
-  cafeteria
+  kaffeemilchmischgetränk
 water: >
   aqua wasser water volvic lichtenauer puralis
 juice: >
   saft säfte nektar fruchtsaftgetränk smoothie capri-sun shot shots ingwershot ace-drink granini
   hohes-c happy-day milde-orange
+  saft-getränk
+  amecke
 soft drinks: >
   spezi cola pepsi limonade schwap erfrischungsgetränk erfrischungsgetränke eistee fanta sprite
   schorle punsch getränk getränkepulver kombucha punschmischung sports ice-tea uludag wasserkefir
   limonaden
+  tonic-water robby-bubble
+  sanbitter schweppes orangina
 energy drinks: >
   energy energy-drink
 non-food: >
@@ -169,3 +192,7 @@ non-food: >
   küchenbrenner tights milchaufschäumer tv feuerzeug bartschneider tischgruppe topfrose jahrespackung
   rasierer matte wc-sitz trinkflasche maker processor balsam duschbad edt melissengeist tischerhöhung
   einkaufstasche-dessert
+  scheuermilch lufterfrischer hustensirup erkältungskapseln
+  brennpaste rohrfrei schaumbad frostschutz gläser nassnahrung briketts lichtband bubikopf teppich
+  zubehör zubereiter geschirr thermobecher regal accessoire treggings styler magnesium
+  batterie feuerwerk feuerwerkssortiment raketensortiment bombenrohre

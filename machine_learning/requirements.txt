@@ -1,0 +1,6 @@
+pandas
+pyyaml
+scikit-learn>=1.10
+boto3
+python-dotenv
+pytest
