@@ -356,7 +356,7 @@ def penny_pdf_week(pdf_content):
         pdf.close()
     except Exception:
         return None
-    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
+    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
     if match is None:
         return None
     year, week_number, weekday = datetime.date(int(match.group(3)), int(match.group(2)), int(match.group(1))).isocalendar()
@@ -489,7 +489,7 @@ def main():
                                                                          weekly)
                         new = new + more                   # the flyer you had is now saved as an extra flyer
                 if new:
-                    results[store] = results[store] + " + " + str(new) + " new extra flyer(s)"
+                    results[store] = results[store] + " (+ " + str(new) + " new extra flyer(s))" if False else results[store] + " + " + str(new) + " new extra flyer(s)"
         storage.delete_old_flyers(store)                   # keep only the newest weeks of this store
 
     # 3. summary: did every store work?

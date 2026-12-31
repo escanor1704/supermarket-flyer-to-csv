@@ -296,7 +296,7 @@ def penny_flyer_week(pdf):
     for page in pdf:
         text = text + page.get_text() + "\n"
     text = text.replace(" ", " ").replace(" ", " ").replace("\xa0", " ")      # thin spaces -> normal spaces
-    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
+    match = re.search(r"KW\s*\d{1,2}\s+vom\s+\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
     if match:
         last_day = datetime.date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
         year, week_number, weekday = last_day.isocalendar()
